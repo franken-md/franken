@@ -151,11 +151,11 @@ def plot_grouped_bar(
     hatch_map = {
         comp: hatch
         for comp, hatch in zip(
-            compile_modes, ['/', '\\\\', 'x']
+            compile_modes, ['/', '\\\\', 'x', '.', 'o']
         )
     }
     x = np.arange(len(gnn_ids))
-    width = 0.25
+    width = 0.8 / max(len(compile_modes), 1)
     
     if figax is None:
         fig, ax = plt.subplots(figsize=(10, 5))
@@ -205,7 +205,7 @@ def plot_grouped_bar(
                         marker=marker,
                         zorder=3
                     )
-        ax.set_xticks(x + width)
+        ax.set_xticks(x + width * (len(compile_modes) - 1) / 2)
     else:
         # No compile distinction (single bar per GNN)
         values = []
