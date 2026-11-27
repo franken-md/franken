@@ -486,7 +486,7 @@ class TestModelCompilation:
 
     @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
     @pytest.mark.parametrize("device", [
-        pytest.param("cpu", marks=pytest.mark.xfail(condition=torch.torch_version.TorchVersion < (2, 13, 0), reason="Inductor bug")),
+        pytest.param("cpu", marks=pytest.mark.xfail(condition=torch.__version__ < (2, 13, 0), reason="Inductor bug")),
         pytest.param("cuda:0", marks=SKIP_NO_CUDA),
     ])
     @pytest.mark.parametrize("targets", [
