@@ -99,21 +99,21 @@ TORCH_MODES = ("jit", "compile", "none")
 LAMMPS_MLIAP_MODE = "lammps-mliap"
 
 GNN_CKPTS: list[dict[str, Any]] = [
-    {"family": "mace", "path_or_id": "mace_mp/small", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_mp/small", "interaction_block": 2},
     {"family": "mace", "path_or_id": "mace_mp/medium-0b3", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_mpa/medium-0", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_omat/small-0", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_omat/medium-0", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_matpes/pbe-0", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_mh/0", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_mh/1", "interaction_block": 2},
-    {"family": "mace", "path_or_id": "mace_off/medium24", "interaction_block": 2},
-    {"family": "pet", "path_or_id": "PET_MAD/xs_1.5"},
-    {"family": "pet", "path_or_id": "PET_MAD/s_1.5"},
-    {"family": "pet", "path_or_id": "PET_OMat/xs_1.0"},
-    {"family": "pet", "path_or_id": "PET_OMat/s_1.0"},
-    {"family": "pet", "path_or_id": "PET_OMat/m_1.0"},
-    {"family": "pet", "path_or_id": "PET_OMat/l_1.0"},
+    #{"family": "mace", "path_or_id": "mace_mpa/medium-0", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_omat/small-0", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_omat/medium-0", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_matpes/pbe-0", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_mh/0", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_mh/1", "interaction_block": 2},
+    #{"family": "mace", "path_or_id": "mace_off/medium24", "interaction_block": 2},
+    #{"family": "pet", "path_or_id": "PET_MAD/xs_1.5"},
+    #{"family": "pet", "path_or_id": "PET_MAD/s_1.5"},
+    #{"family": "pet", "path_or_id": "PET_OMat/xs_1.0"},
+    #{"family": "pet", "path_or_id": "PET_OMat/s_1.0"},
+    #{"family": "pet", "path_or_id": "PET_OMat/m_1.0"},
+    #{"family": "pet", "path_or_id": "PET_OMat/l_1.0"},
 ]
 
 
@@ -204,7 +204,7 @@ def train_eval_franken(
     ckpt_path = run_path / "best_ckpt.pt"
     info = {
         "l2_penalty": best_log["hyperparameters"]["solver"]["l2_penalty"],
-        "force_weight": best_log["hyperparameters"]["solver"]["force_weight"],
+        "forces_weight": best_log["hyperparameters"]["solver"]["forces_weight"],
         "forces_MAE": best_log["metrics"]["validation"]["forces_MAE"],
         "energy_MAE": best_log["metrics"]["validation"]["energy_MAE"],
         "train_time": best_log["timings"]["cov_coeffs"],
@@ -322,7 +322,7 @@ def batched_throughput_torchsim(
             ts_info[f"ts_time_per_atom_{batch_size}"] = float(np.mean(times) / len(atoms) / batch_size)
         except Exception as e:
             log(f"TorchSim error at batch size {batch_size}:")
-            print(e)
+            print(traceback.format_exc())
             ts_info[f"ts_time_per_atom_{batch_size}"] = np.nan
             if is_cuda_out_of_memory(e):
                 ts_info[f"ts_exception_{batch_size}"] = "OOM"
@@ -553,7 +553,9 @@ def lammps_command(
         kokkos = ["-k", "on", "g", "1", "-sf", "kk", "-pk", "kokkos", "newton", "on", "neigh", "half"]
     else:
         kokkos = ["-k", "on", "-sf", "kk"]
-    return [lammps_bin, *kokkos, "-in", str(in_file), "-log", str(log_file)]
+    in_file = in_file.resolve()
+    log_file = log_file.resolve()
+    return [lammps_bin, *kokkos, "-in", str(in_file), "-l", str(log_file)]
 
 
 def lammps_environment(device: torch.device) -> dict[str, str]:
@@ -728,8 +730,26 @@ def run(db_path: str, lammps_bin: str | None) -> None:
     for gnn_ckpt in GNN_CKPTS:
         gnn_config = BackboneConfig.from_ckpt(gnn_ckpt)
         name = gnn_config.path_or_id
-        trained: TrainedModel | None = None  # trained lazily, once for all modes
-        for mode in md_modes_for(gnn_ckpt, lammps_bin):
+        
+        # Load existing model
+        trained = None
+        if True:
+            run_path = pathlib.Path("results/run_261126_163536_3f1a13bb/")
+            with open(run_path / "best.json", "r") as fh:
+                best_log = json.load(fh)
+                ckpt_path = run_path / "best_ckpt.pt"
+                info = {
+                    "l2_penalty": best_log["hyperparameters"]["solver"]["l2_penalty"],
+                    "forces_weight": best_log["hyperparameters"]["solver"]["forces_weight"],
+                    "forces_MAE": best_log["metrics"]["validation"]["forces_MAE"],
+                    "energy_MAE": best_log["metrics"]["validation"]["energy_MAE"],
+                    "train_time": best_log["timings"]["cov_coeffs"],
+                }
+                model = FrankenPotential.load(ckpt_path, map_location="cpu")
+                trained = TrainedModel(info=info, model=model, ckpt_path=ckpt_path)
+
+        #trained: TrainedModel | None = None  # trained lazily, once for all modes
+        for mode in ["compile"]:#md_modes_for(gnn_ckpt, lammps_bin):
             config = make_config_key(gnn_ckpt, mode, commit, device)
             if db.contains(config):
                 print(f"Configuration for {name} (mode '{mode}') already exists in database; skipping.")
