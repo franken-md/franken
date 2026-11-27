@@ -510,15 +510,25 @@ class TestModelCompilation:
 
     @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
     @pytest.mark.parametrize("device", DEVICES)
-    def test_compile_fail_torchfunc(self, gnn_cfg, device):
+    @pytest.mark.parametrize("targets", [
+        [ENERGY_KEY, FORCES_KEY, STRESS_KEY],
+        [ENERGY_KEY, FORCES_KEY],
+        [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY],
+        [EDGE_FORCES_KEY]
+    ])
+    def test_compile_torchfunc(self, gnn_cfg, device, targets):
         model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
         model.force_func_grad = True
         model_c = torch.compile(model, fullgraph=False)
 
         weights = self.get_weights(1, model.rf.total_random_features, device)
         data = self.get_data(gnn_cfg, device)
-        with pytest.raises(RuntimeError):
-            model_c([ENERGY_KEY], data, weights)
+        #with pytest.raises(RuntimeError):
+        out_c = model_c(targets, data, weights)
+        out = model(targets, data, weights)
+        for tt in targets:
+            torch.testing.assert_close(out[tt], out_c[tt], rtol=1e-3, atol=1e-3,
+                                       msg=f"Torch compile equality failed on target {tt}")
 
     @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
     @pytest.mark.parametrize("device", DEVICES)
@@ -553,7 +563,7 @@ class TestModelCompilation:
         weights = self.get_weights(1, model.rf.total_random_features, device)
         data = self.get_data(gnn_cfg, device)
         with pytest.raises(torch.jit.Error):
-            jit_model([ENERGY_KEY], data, weights)
+            jit_model([FORCES_KEY], data, weights)
 
 
 @pytest.mark.parametrize("device", DEVICES)

@@ -1,6 +1,7 @@
 import os
 import random
 from pathlib import Path
+import logging
 
 import numpy
 import pytest
@@ -40,6 +41,11 @@ DEV_CPU_FAIL = [
     else dev
     for dev in DEVICES
 ]
+
+
+trace_log = logging.getLogger("torch.__trace")
+trace_log.setLevel(logging.WARNING)
+trace_log.propagate = False
 
 
 def prepare_gnn_checkpoints():
