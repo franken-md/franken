@@ -1,6 +1,8 @@
 from copy import deepcopy
 import os
 
+import torch.torch_version
+
 os.environ["OMP_NUM_THREADS"] = "8"
 from unittest.mock import DEFAULT, patch
 
@@ -17,7 +19,7 @@ from franken.rf.scaler import Statistics
 from franken.utils.misc import garbage_collection_cuda
 from franken.datasets.registry import DATASET_REGISTRY
 
-from .conftest import DEFAULT_GNN_CONFIGS, DEVICES
+from .conftest import DEFAULT_GNN_CONFIGS, DEVICES, SKIP_NO_CUDA
 from .utils import are_dicts_close, cleanup_dir, create_temp_dir, mocked_gnn
 
 RF_PARAMETRIZE = [
@@ -459,40 +461,99 @@ class TestModelGradients:
         for tt in targets:
             torch.testing.assert_close(out_func[tt], out_ag[tt], rtol=1e-3, atol=1e-3, 
                                        msg=f"Func-Autograd equality failed on target {tt}")
-            
-    
-@pytest.mark.parametrize("device", DEVICES)
-@pytest.mark.parametrize("targets", [
-    [ENERGY_KEY, FORCES_KEY, STRESS_KEY], 
-    [ENERGY_KEY, FORCES_KEY], 
-    [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY], 
-    [EDGE_FORCES_KEY]
-])
-@pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
-def test_jitted_model(device, targets, gnn_cfg):
-    rf_cfg = RF_PARAMETRIZE[0]
-    model = FrankenPotential(gnn_cfg, rf_cfg).to(device)
-    jit_model = torch.jit.script(model)
 
-    num_lin_models = 1
-    weights = torch.randn(
-        (num_lin_models, model.rf.total_random_features), device=device
-    )
-    data_path = DATASET_REGISTRY.get_path("test", "train", None, False)
-    dataset = FrankenAtomsDataset(
-        data_path=data_path,
-        split="train",
-        gnn_config=gnn_cfg,
-    )
-    data, _ = dataset[0]  # type: ignore
-    data = data.to(device)
-    out_ag_jit = jit_model._predict_efs(weights, data, targets, mode="torch.autograd")
-    with pytest.raises(torch.jit.Error):
-        jit_model._predict_efs(weights, data, targets, mode="torch.func")
-    out_func = model._predict_efs(weights, data, targets, mode="torch.func")
-    for tt in targets:
-        torch.testing.assert_close(out_func[tt], out_ag_jit[tt], rtol=1e-3, atol=1e-3, 
-                                    msg=f"Func-Autograd equality failed on target {tt}")
+
+torch.torch_version.TorchVersion
+
+class TestModelCompilation:
+    rf_cfg = RF_PARAMETRIZE[0]
+
+    def get_weights(self, num_lin_models, rfs, device):
+        return torch.randn((num_lin_models, rfs), device=device)
+
+    def get_data(self, gnn_cfg, device):
+        data_path = DATASET_REGISTRY.get_path("test", "train", None, False)
+        dataset = FrankenAtomsDataset(
+            data_path=data_path,
+            split="train",
+            gnn_config=gnn_cfg,
+        )
+        data, _ = dataset[0]  # type: ignore
+        data = data.to(device)
+        # Set batch_ids. This triggers more complex code path in heads.py
+        data.batch_ids = torch.zeros((data.natoms.item(), ), dtype=torch.int32, device=device)
+        return data
+
+    @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
+    @pytest.mark.parametrize("device", [
+        pytest.param("cpu", marks=pytest.mark.xfail(condition=torch.torch_version.TorchVersion < (2, 13, 0), reason="Inductor bug")),
+        pytest.param("cuda:0", marks=SKIP_NO_CUDA),
+    ])
+    @pytest.mark.parametrize("targets", [
+        [ENERGY_KEY, FORCES_KEY, STRESS_KEY], 
+        [ENERGY_KEY, FORCES_KEY], 
+        [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY], 
+        [EDGE_FORCES_KEY]
+    ])
+    def test_compile(self, gnn_cfg, device, targets):
+        model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
+        model_c = torch.compile(model, fullgraph=False)
+
+        weights = self.get_weights(1, model.rf.total_random_features, device)
+        data = self.get_data(gnn_cfg, device)
+
+        out_c = model_c(targets, data, weights)
+        out = model(targets, data, weights)
+        for tt in targets:
+            torch.testing.assert_close(out[tt], out_c[tt], rtol=1e-3, atol=1e-3, 
+                                        msg=f"Torch compile equality failed on target {tt}")
+
+    @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
+    @pytest.mark.parametrize("device", DEVICES)
+    def test_compile_fail_torchfunc(self, gnn_cfg, device):
+        model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
+        model.force_func_grad = True
+        model_c = torch.compile(model, fullgraph=False)
+
+        weights = self.get_weights(1, model.rf.total_random_features, device)
+        data = self.get_data(gnn_cfg, device)
+        with pytest.raises(RuntimeError):
+            model_c([ENERGY_KEY], data, weights)
+
+    @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
+    @pytest.mark.parametrize("device", DEVICES)
+    @pytest.mark.parametrize("targets", [
+        [ENERGY_KEY, FORCES_KEY, STRESS_KEY], 
+        [ENERGY_KEY, FORCES_KEY], 
+        [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY], 
+        [EDGE_FORCES_KEY]
+    ])
+    def test_jit(self, gnn_cfg, device, targets):
+        model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
+        jit_model = torch.jit.script(model)
+
+        weights = self.get_weights(1, model.rf.total_random_features, device)
+        data = self.get_data(gnn_cfg, device)
+
+        out_jit = jit_model(targets, data, weights)
+        # with pytest.raises(torch.jit.Error):
+        #     jit_model._predict_efs(weights, data, targets, mode="torch.func")
+        out = model(targets, data, weights)
+        for tt in targets:
+            torch.testing.assert_close(out[tt], out_jit[tt], rtol=1e-3, atol=1e-3, 
+                                        msg=f"JIT equality failed on target {tt}")
+
+    @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
+    @pytest.mark.parametrize("device", DEVICES)
+    def test_jit_fail_torchfunc(self, gnn_cfg, device):
+        model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
+        model.force_func_grad = True
+        jit_model = torch.jit.script(model)
+
+        weights = self.get_weights(1, model.rf.total_random_features, device)
+        data = self.get_data(gnn_cfg, device)
+        with pytest.raises(torch.jit.Error):
+            jit_model([ENERGY_KEY], data, weights)
 
 
 @pytest.mark.parametrize("device", DEVICES)
