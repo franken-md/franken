@@ -17,7 +17,6 @@ class WaterRegisteredDataset(BaseRegisteredDataset):
             "val": "water/ML_AB_dataset_2-val.xyz",
         },
     }
-    zip_file_names = ["ML_AB_dataset_1", "ML_AB_dataset_2", "ML_AB_128h2o_validation"]
 
     @classmethod
     def get_path(
@@ -41,25 +40,32 @@ class WaterRegisteredDataset(BaseRegisteredDataset):
 
         # NOTE: cannot check MD5 here since it changes at every download. As a dumb fallback we check the file-size.
         download_file(
-            url="https://zenodo.org/api/records/10723405/files-archive",
-            filename=water_base_path / "data.zip",
-            desc="Downloading water dataset",
-            expected_size=35866571,
+            #url="https://zenodo.org/api/records/10723405/files-archive",
+            url="https://zenodo.org/api/records/10723405/files/ML_AB_dataset_1/content",
+            filename=water_base_path / "ML_AB_dataset_1",
+            desc="Downloading water dataset (part 1)",
+            #expected_size=35866571,
         )
-        # Extract from zip and convert VASP -> XYZ format
-        with zipfile.ZipFile(water_base_path / "data.zip", mode="r") as zf:
-            for file_name in cls.zip_file_names:
-                with zf.open(file_name, "r") as fh:
-                    vasp_data = fh.read().decode("utf-8")
-                    xyz_data = vasp_mlff_to_xyz(vasp_data)
-                with open(water_base_path / f"{file_name}.xyz", "w") as fh:
-                    fh.write(xyz_data)
-                # Sanity check
-                traj = ase.io.read(water_base_path / f"{file_name}.xyz", index=":")
-                assert isinstance(traj, list)
-                for i, atoms in enumerate(traj):
-                    atoms.get_potential_energy()
-                    atoms.get_forces()
+        download_file(
+            #url="https://zenodo.org/api/records/10723405/files-archive",
+            url="https://zenodo.org/api/records/10723405/files/ML_AB_dataset_2/content",
+            filename=water_base_path / "ML_AB_dataset_2",
+            desc="Downloading water dataset (part 2)",
+            #expected_size=35866571,
+        )
+        # Convert VASP -> XYZ format
+        for file_name in ["ML_AB_dataset_1", "ML_AB_dataset_2"]:
+            with open(water_base_path / file_name, "r") as fh:
+                vasp_data = fh.read()#.decode("utf-8")
+                xyz_data = vasp_mlff_to_xyz(vasp_data)
+            with open(water_base_path / f"{file_name}.xyz", "w") as fh:
+                fh.write(xyz_data)
+            # Sanity check
+            traj = ase.io.read(water_base_path / f"{file_name}.xyz", index=":")
+            assert isinstance(traj, list)
+            for i, atoms in enumerate(traj):
+                atoms.get_potential_energy()
+                atoms.get_forces()
         # Split a validation set from dataset-2
         dataset = ase.io.read(
             water_base_path / "ML_AB_dataset_2.xyz", index=":", format="extxyz"
@@ -68,7 +74,8 @@ class WaterRegisteredDataset(BaseRegisteredDataset):
         dataset_no_overlap = dataset[473:]
         ase.io.write(water_base_path / "ML_AB_dataset_2-val.xyz", dataset_no_overlap)
         # Cleanup
-        (water_base_path / "data.zip").unlink()
+        (water_base_path / "ML_AB_dataset_1").unlink()
+        (water_base_path / "ML_AB_dataset_2").unlink()
 
 
 def vasp_mlff_to_xyz_oneconfig(data):
