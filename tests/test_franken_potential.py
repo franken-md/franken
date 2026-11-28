@@ -894,7 +894,7 @@ class TestEdgeForces:
         data.compute_edge_vectors(set_self=True)
         # 1.
         out_edge = model._predict_efs(weights, data, [EDGE_FORCES_KEY, FORCES_KEY], mode="torch.autograd")
-        with pytest.raises(RuntimeError, match="One of the differentiated Tensors appears to not have been used in the graph"):
+        with pytest.raises(RuntimeError, match="appears to not have been used in the graph"):
             out_no_edge = model._predict_efs(weights, data, [FORCES_KEY], mode="torch.autograd")
         # 2.
         out_edge = model._predict_efs(weights, data, [EDGE_FORCES_KEY, FORCES_KEY], mode="torch.func")
