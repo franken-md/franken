@@ -16,6 +16,7 @@ the database are skipped.
 """
 
 import argparse
+import dataclasses
 import datetime
 import json
 import math
@@ -153,8 +154,8 @@ def failed_md_result(exc_text: str) -> dict[str, Any]:
 @dataclass
 class TrainedModel:
     info: dict[str, Any]
-    model: FrankenPotential
-    ckpt_path: pathlib.Path
+    model: FrankenPotential | None
+    ckpt_path: pathlib.Path | str
 
 
 def train_eval_franken(
@@ -264,6 +265,7 @@ def compile_model(model: FrankenPotential, mode: str):
             pass
         return torch.jit.script(model)
     if mode == "compile":
+        torch.compiler.config.capture_scalar_outputs = True
         return torch.compile(model)
     if mode == "none":
         return model
@@ -275,6 +277,7 @@ def batched_throughput_torchsim(
     atoms: ase.Atoms,
     batch_sizes: Sequence[int],
     device,
+    dtype,
     num_steps: int,
     warmup_steps: int,
 ) -> dict[str, Any]:
@@ -309,7 +312,7 @@ def batched_throughput_torchsim(
                 atomic_numbers=batch_cfg.atomic_numbers,
                 system_idx=batch_cfg.batch_ids,
             )
-            ts_wrap = FrankenTorchSimModel(model, device=device, dtype=torch.float32)
+            ts_wrap = FrankenTorchSimModel(model, device=device, dtype=dtype)
             times = []
             torch.cuda.synchronize()
             for i in range(num_steps):
@@ -322,10 +325,11 @@ def batched_throughput_torchsim(
             ts_info[f"ts_time_per_atom_{batch_size}"] = float(np.mean(times) / len(atoms) / batch_size)
         except Exception as e:
             log(f"TorchSim error at batch size {batch_size}:")
-            print(traceback.format_exc())
+            log(traceback.format_exc())
             ts_info[f"ts_time_per_atom_{batch_size}"] = np.nan
             if is_cuda_out_of_memory(e):
                 ts_info[f"ts_exception_{batch_size}"] = "OOM"
+                break
             else:
                 ts_info[f"ts_exception_{batch_size}"] = traceback.format_exc()
     return ts_info
@@ -336,11 +340,12 @@ def molecular_dynamics_ase(
     atoms: ase.Atoms,
     gnn_config: BackboneConfig,
     device,
+    dtype,
     num_steps: int,
     seed: int,
 ) -> dict[str, Any]:
     num_atoms = len(atoms)
-    atoms.calc = FrankenCalculator(franken_ckpt=model, device=device, gnn_config=gnn_config)
+    atoms.calc = FrankenCalculator(franken_ckpt=model, device=device, dtype=dtype, gnn_config=gnn_config)
     rng = np.random.default_rng(seed=seed)
     ase.md.velocitydistribution.MaxwellBoltzmannDistribution(atoms, temperature_K=MD_TEMPERATURE_K)
     integrator = ase.md.Langevin(
@@ -362,7 +367,7 @@ def molecular_dynamics_ase(
             if i > 3:  # warmup for time collection
                 times.append(t_e - t_s)
             energy = atoms.get_total_energy()
-            print(f"{i=} Energy: {float(energy):.4f}")
+            # print(f"{i=} Energy: {float(energy):.4f}")
             assert not np.any(np.isnan(energy))
     except AssertionError:
         print("Unstable MD!")
@@ -380,6 +385,7 @@ def benchmark_torch(
     md_data: ase.Atoms,
     gnn_config: BackboneConfig,
     device: torch.device,
+    dtype: torch.dtype,
 ) -> dict[str, Any]:
     name = gnn_config.path_or_id
     try:
@@ -389,18 +395,18 @@ def benchmark_torch(
         log(f"failed to compile {name} with mode '{mode}'")
         return {"compile_exception": traceback.format_exc()}
 
-    log(f"starting ASE MD for {name}")
+    log(f"Starting ASE MD for {name}")
     seed_everything(MD_OPTIONS["seed"])
     try:
         md_info = molecular_dynamics_ase(
-            model, deepcopy(md_data), gnn_config=gnn_config, device=device, **MD_OPTIONS
+            model, deepcopy(md_data), gnn_config=gnn_config, device=device, dtype=dtype, **MD_OPTIONS
         )
     except Exception:
         md_info = failed_md_result(traceback.format_exc())
 
-    log(f"starting TorchSim throughput test for {name}")
+    log(f"Starting TorchSim throughput test for {name}")
     ts_info = batched_throughput_torchsim(
-        model=model, atoms=deepcopy(md_data), device=device, **TS_OPTIONS
+        model=model, atoms=deepcopy(md_data), device=device, dtype=dtype, **TS_OPTIONS
     )
     return md_info | ts_info
 
@@ -501,7 +507,6 @@ def parse_lammps_log(text: str) -> list[LammpsRunLog]:
 
 def export_mliap_model(ckpt_path: pathlib.Path) -> pathlib.Path:
     """Wrap a trained franken checkpoint for the LAMMPS ML-IAP interface."""
-    # Imported lazily: the module emits LAMMPS-python warnings on import.
     from franken.calculators.mace_inf_wrap import init_wrapper
 
     return pathlib.Path(init_wrapper(str(ckpt_path), rf_weight_id=None, mliap=True))
@@ -658,35 +663,48 @@ def benchmark_lammps_mliap(
 # Results database
 # =============================================================================
 
-
-def check_db_has_config(db: Sequence[dict[str, Any]], config: dict[str, Any]) -> bool:
-    """Whether ``db`` has an entry whose non-result keys are exactly ``config``."""
-    for db_info in db:
-        db_config = {k: v for k, v in db_info.items() if not k.startswith("results_")}
-        if db_config == config:
-            return True
-    return False
-
-
 class ResultsDB:
     def __init__(self, path: str | os.PathLike):
         self.path = pathlib.Path(path)
         self.entries: list[dict[str, Any]] = []
-        if self.path.is_file():
-            with open(self.path, "rb") as fh:
-                self.entries = pickle.load(fh)
-            print(f"Loaded DB from {self.path}")
+        self.trained_ckpt: TrainedModel | None = None
 
     def contains(self, config: dict[str, Any]) -> bool:
-        return check_db_has_config(self.entries, config)
+        """Whether ``db`` has an entry whose non-result keys are exactly ``config``."""
+        for db_info in self.entries:
+            db_config = {k: v for k, v in db_info.items() if not k.startswith("results_")}
+            if db_config == config:
+                return True
+        return False
+
+    def set_checkpoint(self, ckpt: TrainedModel):
+        self.trained_ckpt = dataclasses.replace(ckpt, model=None)
+        self.save()
+
+    def is_trained(self):
+        return self.trained_ckpt is not None
 
     def add(self, config: dict[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
         entry = copy(config) | add_prefix(results, "results")
         self.entries.append(entry)
-        with open(self.path, "wb") as fh:
-            pickle.dump(self.entries, fh)
-            fh.flush()
+        self.save()
         return entry
+
+    def save(self):
+        with open(self.path, "wb") as fh:
+            pickle.dump(self, fh)
+            fh.flush()
+
+    @staticmethod
+    def load(path: str | os.PathLike):
+        path = pathlib.Path(path)
+        if path.exists():
+            with open(path, "rb") as fh:
+                results_db = pickle.load(fh)
+            results_db.path = pathlib.Path(path)
+        else:
+            results_db = ResultsDB(path)
+        return results_db
 
 
 # =============================================================================
@@ -702,11 +720,12 @@ def md_modes_for(gnn_ckpt: Mapping[str, Any], lammps_bin: str | None) -> list[st
 
 
 def make_config_key(
-    gnn_ckpt: Mapping[str, Any], mode: str, commit: str, device: torch.device
+    gnn_ckpt: Mapping[str, Any], mode: str, commit: str, device: torch.device, dtype: torch.dtype,
 ) -> dict[str, Any]:
     key = {
         "commit": commit,
         "device": device.type,
+        "dtype": str(dtype),
         "compile": mode,
         **add_prefix(gnn_ckpt, "gnn"),
         **add_prefix(MD_DATA_INFO, "md_data"),
@@ -720,37 +739,30 @@ def make_config_key(
     return key
 
 
-def run(db_path: str, lammps_bin: str | None) -> None:
+def run(
+    db_path: str, 
+    lammps_bin: str | None,
+    save_on_error: bool,
+) -> None:
     md_data = get_md_data(**MD_DATA_INFO)
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+    dtype = torch.float32
     repo = Repo(pathlib.Path(__file__).parent.resolve(), search_parent_directories=True)
     commit = repo.git.rev_parse("HEAD")
-    db = ResultsDB(db_path)
+    db = ResultsDB.load(db_path)
 
     for gnn_ckpt in GNN_CKPTS:
         gnn_config = BackboneConfig.from_ckpt(gnn_ckpt)
         name = gnn_config.path_or_id
-        
-        # Load existing model
-        trained = None
-        if True:
-            run_path = pathlib.Path("results/run_261126_163536_3f1a13bb/")
-            with open(run_path / "best.json", "r") as fh:
-                best_log = json.load(fh)
-                ckpt_path = run_path / "best_ckpt.pt"
-                info = {
-                    "l2_penalty": best_log["hyperparameters"]["solver"]["l2_penalty"],
-                    "forces_weight": best_log["hyperparameters"]["solver"]["forces_weight"],
-                    "forces_MAE": best_log["metrics"]["validation"]["forces_MAE"],
-                    "energy_MAE": best_log["metrics"]["validation"]["energy_MAE"],
-                    "train_time": best_log["timings"]["cov_coeffs"],
-                }
-                model = FrankenPotential.load(ckpt_path, map_location="cpu")
-                trained = TrainedModel(info=info, model=model, ckpt_path=ckpt_path)
+
+        trained: TrainedModel | None = None
+        if db.trained_ckpt is not None:
+            model = FrankenPotential.load(db.trained_ckpt.ckpt_path, map_location="cpu")
+            trained = TrainedModel(info=db.trained_ckpt.info, model=model, ckpt_path=db.trained_ckpt.ckpt_path)
 
         #trained: TrainedModel | None = None  # trained lazily, once for all modes
-        for mode in ["compile"]:#md_modes_for(gnn_ckpt, lammps_bin):
-            config = make_config_key(gnn_ckpt, mode, commit, device)
+        for mode in md_modes_for(gnn_ckpt, lammps_bin):
+            config = make_config_key(gnn_ckpt, mode, commit, device, dtype)
             if db.contains(config):
                 print(f"Configuration for {name} (mode '{mode}') already exists in database; skipping.")
                 continue
@@ -759,16 +771,19 @@ def run(db_path: str, lammps_bin: str | None) -> None:
                 seed_everything(TRAIN_OPTIONS["seed"])
                 log(f"starting training of {name}")
                 trained = train_eval_franken(gnn_config=gnn_config, **TRAIN_OPTIONS)
+                db.set_checkpoint(trained)
 
             if mode == LAMMPS_MLIAP_MODE:
                 assert lammps_bin is not None
                 bench_info = benchmark_lammps_mliap(trained, md_data, gnn_config, device, lammps_bin)
             else:
-                bench_info = benchmark_torch(trained, mode, md_data, gnn_config, device)
+                bench_info = benchmark_torch(trained, mode, md_data, gnn_config, device, dtype=dtype)
 
-            entry = db.add(config, bench_info | trained.info)
+            if save_on_error or "md_exception" not in bench_info or (not bench_info["md_exception"]):
+                entry = db.add(config, bench_info | trained.info)
+                print(entry)
+
             log("Finished experiments...")
-            print(entry)
             print()
 
 
@@ -782,8 +797,9 @@ if __name__ == "__main__":
         help="LAMMPS executable built with KOKKOS and ML-IAP python support. "
              "Defaults to $LAMMPS_BIN; if unset, the LAMMPS ML-IAP benchmark is skipped.",
     )
+    parser.add_argument("--save-on-error", action="store_true")
     args = parser.parse_args()
     if args.lammps_bin is None:
         warnings.warn("No LAMMPS binary given: skipping the LAMMPS ML-IAP benchmark.")
     print(f"Starting run with DB path: {args.db_path}")
-    run(args.db_path, args.lammps_bin)
+    run(args.db_path, args.lammps_bin, save_on_error=args.save_on_error)
