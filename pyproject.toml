@@ -54,7 +54,6 @@ develop = [
     "ruff",
     "pytest",
     "pre-commit",
-    "pytest",
     "packaging",
 ]
 mace = ["mace-torch >= 0.3.10"]
