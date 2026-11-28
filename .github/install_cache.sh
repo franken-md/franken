@@ -110,7 +110,7 @@ verify_environment() {
 gen_pip_reqs() {
     TORCH_REQ_FILE=".github/torch_reqs.txt"
     PYG_REQ_FILE=".github/pyg_reqs.txt"
-    REQ_FILE=".github/reqs.txt
+    REQ_FILE=".github/reqs.txt"
     # PyTorch
     echo "--index-url https://download.pytorch.org/whl/cpu" >> $TORCH_REQ_FILE
     echo "torch==${PYTORCH_VERSION}" >> $TORCH_REQ_FILE
