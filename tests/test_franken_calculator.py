@@ -1,6 +1,4 @@
 import importlib.util
-import os
-import subprocess
 
 import ase
 import ase.md
@@ -18,7 +16,7 @@ from franken.calculators.ase_calc import FrankenCalculator
 from franken.rf.model import FrankenPotential
 from franken.datasets.registry import DATASET_REGISTRY
 
-from .conftest import DEVICES
+from .conftest import DEVICES, compiler_supports_cxx20
 
 
 def has_module(name):
@@ -34,22 +32,6 @@ HAS_PET = (
     and has_module("metatrain.pet")
     and has_module("vesin.metatomic")
 )
-
-
-def compiler_supports_cxx20():
-    compiler = os.environ.get("CXX", "g++")
-    try:
-        subprocess.run(
-            [compiler, "-std=c++20", "-x", "c++", "-", "-fsyntax-only"],
-            input="int main() { return 0; }",
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=True,
-        )
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return False
-    return True
 
 
 GNN_CONFIGS = [

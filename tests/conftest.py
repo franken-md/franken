@@ -2,6 +2,7 @@ import os
 import random
 from pathlib import Path
 import logging
+import subprocess
 
 import numpy
 import pytest
@@ -75,3 +76,19 @@ def random_seed():
     random.seed(14)
     numpy.random.seed(14)
     torch.manual_seed(14)
+
+
+def compiler_supports_cxx20():
+    compiler = os.environ.get("CXX", "g++")
+    try:
+        subprocess.run(
+            [compiler, "-std=c++20", "-x", "c++", "-", "-fsyntax-only"],
+            input="int main() { return 0; }",
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return False
+    return True

@@ -19,7 +19,7 @@ from franken.rf.scaler import Statistics
 from franken.utils.misc import garbage_collection_cuda
 from franken.datasets.registry import DATASET_REGISTRY
 
-from .conftest import DEFAULT_GNN_CONFIGS, DEVICES, SKIP_NO_CUDA
+from .conftest import DEFAULT_GNN_CONFIGS, DEVICES, SKIP_NO_CUDA, compiler_supports_cxx20
 from .utils import are_dicts_close, cleanup_dir, create_temp_dir, mocked_gnn
 
 RF_PARAMETRIZE = [
@@ -495,6 +495,10 @@ class TestModelCompilation:
         [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY], 
         [EDGE_FORCES_KEY]
     ])
+    @pytest.mark.skipif(
+        not compiler_supports_cxx20(),
+        reason="torch.compile requires a C++ compiler with C++20 support",
+    )
     def test_compile(self, gnn_cfg, device, targets):
         model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
         model_c = torch.compile(model, fullgraph=False)
@@ -516,6 +520,10 @@ class TestModelCompilation:
         [ENERGY_KEY, FORCES_KEY, PER_ATOM_ENERGY_KEY],
         [EDGE_FORCES_KEY]
     ])
+    @pytest.mark.skipif(
+        not compiler_supports_cxx20(),
+        reason="torch.compile requires a C++ compiler with C++20 support",
+    )
     def test_compile_torchfunc(self, gnn_cfg, device, targets):
         model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
         model.force_func_grad = True
