@@ -133,7 +133,7 @@ def test_calculator_in_md(device, gnn_cfg):
         (num_lin_models, model.rf.total_random_features)
     ).to(device=device)  # random number gen on CPU for consistency
     model.rf.weights = rf_weights
-    calculator = FrankenCalculator(model, device=device, forces_mode="torch.autograd")
+    calculator = FrankenCalculator(model, device=device)
     md = init_langevin_md(calculator)
     md.run(2)
     energy = md.atoms.get_total_energy()
@@ -158,7 +158,7 @@ def test_calculator_in_npt_md(device, gnn_cfg):
         (num_lin_models, model.rf.total_random_features)
     ).to(device=device)  # random number gen on CPU for consistency
     model.rf.weights = rf_weights
-    calculator = FrankenCalculator(model, device=device, forces_mode="torch.autograd")
+    calculator = FrankenCalculator(model, device=device)
     md = init_npt_md(calculator)
     md.run(2)
     energy = md.atoms.get_total_energy()
@@ -187,7 +187,7 @@ def test_calculator_jitscript(device, gnn_cfg):
     model.rf.weights = rf_weights
     jit_model = torch.jit.script(model)
     calculator = FrankenCalculator(
-        jit_model, device=device, forces_mode="torch.autograd", gnn_config=gnn_cfg
+        jit_model, device=device, gnn_config=gnn_cfg
     )
     md = init_langevin_md(calculator)
     md.run(2)
@@ -220,11 +220,12 @@ def test_calculator_compile(device, gnn_cfg):
     ).to(device=device)
     model.rf.weights = rf_weights
     model = torch.compile(model)
-    calculator = FrankenCalculator(model, device=device, forces_mode="torch.autograd")
+    calculator = FrankenCalculator(model, device=device)
     md = init_langevin_md(calculator)
     md.run(2)
     compiled_energy = md.atoms.get_total_energy()
     np.testing.assert_allclose(compiled_energy, EXPECTED_ENERGIES[gnn_cfg.path_or_id], rtol=1e-1)
+
 
 @pytest.mark.parametrize("dtype", [None, torch.float32, torch.float64, "float32", "float64"])
 @pytest.mark.parametrize("gnn_cfg", GNN_CONFIGS)
