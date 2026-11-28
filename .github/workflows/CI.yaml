@@ -20,11 +20,17 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.12", "3.13"]
-        pytorch-version: ["2.10"]
-        # exclude:
-        #   - python-version: "3.12"  # only to save CI minutes
-        #     pytorch-version: "2.10"
+        python-version: ["3.11", "3.14"]
+        pytorch-version: ["2.10", "2.11", "2.12", "2.13", "2.14", "2.15"]
+        exclude:
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.11"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.12"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.13"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.14"
     env:
       ENV_NAME: test_env
       PIP_CACHE_DIR: ~/.cache/pip
