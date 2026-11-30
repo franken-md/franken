@@ -4,7 +4,6 @@ import logging
 import os
 from pathlib import Path
 import time
-import warnings
 import requests
 
 from franken.backbones.wrappers.base import AtomisticModelWrapper
@@ -40,29 +39,21 @@ class CacheDir:
             env_cache_dir = os.environ.get("FRANKEN_CACHE_DIR", None)
             if env_cache_dir is None:
                 logger.info(f"Initializing default cache directory at {default_cache}")
-                warnings.warn(
-                    f"Initializing default cache directory at {default_cache}"
-                )
                 cache_dir = default_cache
             else:
                 env_cache_dir = os.path.expanduser(env_cache_dir)
-                warnings.warn(
-                    f"Initializing cache directory from $FRANKEN_CACHE_DIR {env_cache_dir}"
-                )
                 logger.info(
                     f"Initializing cache directory from $FRANKEN_CACHE_DIR {env_cache_dir}"
                 )
                 cache_dir = env_cache_dir
         else:
             logger.info(f"Initializing custom cache directory {cache_dir}")
-            warnings.warn(f"Initializing custom cache directory {cache_dir}")
         CacheDir.directory = Path(cache_dir).expanduser()
 
         # Ensure the directory exists
         if not CacheDir.directory.exists():
             CacheDir.directory.mkdir(parents=True, exist_ok=True)
             logger.info(f"Created cache directory at: {CacheDir.directory}")
-            warnings.warn(f"Created cache directory at: {CacheDir.directory}")
 
     @staticmethod
     def get() -> Path:
