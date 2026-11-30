@@ -485,10 +485,7 @@ class TestModelCompilation:
         return data
 
     @pytest.mark.parametrize("gnn_cfg", DEFAULT_GNN_CONFIGS)
-    @pytest.mark.parametrize("device", [
-        pytest.param("cpu", marks=pytest.mark.xfail(condition=torch.__version__ < (2, 13, 0), reason="Inductor bug")),
-        pytest.param("cuda:0", marks=SKIP_NO_CUDA),
-    ])
+    @pytest.mark.parametrize("device", DEVICES)
     @pytest.mark.parametrize("targets", [
         [ENERGY_KEY, FORCES_KEY, STRESS_KEY], 
         [ENERGY_KEY, FORCES_KEY], 
@@ -500,6 +497,8 @@ class TestModelCompilation:
         reason="torch.compile requires a C++ compiler with C++20 support",
     )
     def test_compile(self, gnn_cfg, device, targets):
+        if device == "cpu" and ENERGY_KEY in targets and torch.__version__ < (2, 14, 0):
+            pytest.xfail("Known inductor bug on index_add (triggered by energy shift)")
         model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
         model_c = torch.compile(model, fullgraph=False)
 
@@ -525,6 +524,8 @@ class TestModelCompilation:
         reason="torch.compile requires a C++ compiler with C++20 support",
     )
     def test_compile_torchfunc(self, gnn_cfg, device, targets):
+        if device == "cpu" and ENERGY_KEY in targets and torch.__version__ < (2, 14, 0):
+            pytest.xfail("Known inductor bug on index_add (triggered by energy shift)")
         model = FrankenPotential(gnn_cfg, self.rf_cfg).to(device)
         model.force_func_grad = True
         model_c = torch.compile(model, fullgraph=False)

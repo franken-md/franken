@@ -20,15 +20,22 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.12", "3.13"]
-        pytorch-version: ["2.10"]
-        # exclude:
-        #   - python-version: "3.12"  # only to save CI minutes
-        #     pytorch-version: "2.10"
+        python-version: ["3.11", "3.14"]
+        pytorch-version: ["2.10", "2.11", "2.12", "2.13", "2.14", "2.15"]
+        exclude:
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.11"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.12"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.13"
+          - python-version: "3.14"  # only to save CI minutes
+            pytorch-version: "2.14"
     env:
       ENV_NAME: test_env
       PIP_CACHE_DIR: ~/.cache/pip
       ENV_PREFIX: ~/micromamba
+      FRANKEN_CACHE_DIR: ~/.cache/franken
 
     steps:
       - uses: actions/checkout@v7
@@ -55,6 +62,15 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-py${{ matrix.python-version }}-torch${{ matrix.pytorch-version }}-
             pip-${{ runner.os }}-py${{ matrix.python-version }}-
+      # Cache 3: franken cache, mostly downloaded models.
+      - name: Setup franken cache
+        id: cache-franken
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.FRANKEN_CACHE_DIR }}
+          key: franken-v1
+          restore-keys: |
+            franken-
       # Environment setup step
       - name: Setup python environment
         id: setup

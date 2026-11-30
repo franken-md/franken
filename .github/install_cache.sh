@@ -110,9 +110,15 @@ verify_environment() {
 gen_pip_reqs() {
     TORCH_REQ_FILE=".github/torch_reqs.txt"
     PYG_REQ_FILE=".github/pyg_reqs.txt"
+    REQ_FILE=".github/reqs.txt"
     # PyTorch
     echo "--index-url https://download.pytorch.org/whl/cpu" >> $TORCH_REQ_FILE
     echo "torch==${PYTORCH_VERSION}" >> $TORCH_REQ_FILE
+    # Other requirements
+    echo "mace-torch" >> $REQ_FILE
+    echo "metatomic-torch" >> $REQ_FILE
+    echo "metatrain" >> $REQ_FILE
+    echo "torch-sim-atomistic" >> $REQ_FILE
     # Torch Geometric
     echo "--find-links https://data.pyg.org/whl/torch-${PYTORCH_VERSION}.0+cpu.html" >> $PYG_REQ_FILE
     echo "pyg_lib" >> $PYG_REQ_FILE
@@ -136,8 +142,8 @@ run_pip_installs() {
     gen_pip_reqs
 
     python -m pip install -r $TORCH_REQ_FILE --cache-dir "$PIP_CACHE_DIR"
-    # python -m pip install -r $REQ_FILE
-    python -m pip install -r $PYG_REQ_FILE --cache-dir "$PIP_CACHE_DIR"
+    python -m pip install -r $REQ_FILE --cache-dir "$PIP_CACHE_DIR"
+    # python -m pip install -r $PYG_REQ_FILE --cache-dir "$PIP_CACHE_DIR"
     
     echo "pip installs completed successfully"
 }
