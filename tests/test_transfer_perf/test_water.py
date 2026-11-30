@@ -100,21 +100,21 @@ TORCH_MODES = ("jit", "compile", "none")
 LAMMPS_MLIAP_MODE = "lammps-mliap"
 
 GNN_CKPTS: list[dict[str, Any]] = [
-    #{"family": "mace", "path_or_id": "mace_mp/small", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_mp/small", "interaction_block": 2},
     {"family": "mace", "path_or_id": "mace_mp/medium-0b3", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_mpa/medium-0", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_omat/small-0", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_omat/medium-0", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_matpes/pbe-0", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_mh/0", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_mh/1", "interaction_block": 2},
-    #{"family": "mace", "path_or_id": "mace_off/medium24", "interaction_block": 2},
-    #{"family": "pet", "path_or_id": "PET_MAD/xs_1.5"},
-    #{"family": "pet", "path_or_id": "PET_MAD/s_1.5"},
-    #{"family": "pet", "path_or_id": "PET_OMat/xs_1.0"},
-    #{"family": "pet", "path_or_id": "PET_OMat/s_1.0"},
-    #{"family": "pet", "path_or_id": "PET_OMat/m_1.0"},
-    #{"family": "pet", "path_or_id": "PET_OMat/l_1.0"},
+    {"family": "mace", "path_or_id": "mace_mpa/medium-0", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_omat/small-0", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_omat/medium-0", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_matpes/pbe-0", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_mh/0", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_mh/1", "interaction_block": 2},
+    {"family": "mace", "path_or_id": "mace_off/medium24", "interaction_block": 2},
+    {"family": "pet", "path_or_id": "PET_MAD/xs_1.5"},
+    {"family": "pet", "path_or_id": "PET_MAD/s_1.5"},
+    {"family": "pet", "path_or_id": "PET_OMat/xs_1.0"},
+    {"family": "pet", "path_or_id": "PET_OMat/s_1.0"},
+    {"family": "pet", "path_or_id": "PET_OMat/m_1.0"},
+    {"family": "pet", "path_or_id": "PET_OMat/l_1.0"},
 ]
 
 
@@ -663,26 +663,30 @@ def benchmark_lammps_mliap(
 # Results database
 # =============================================================================
 
+
 class ResultsDB:
     def __init__(self, path: str | os.PathLike):
         self.path = pathlib.Path(path)
         self.entries: list[dict[str, Any]] = []
-        self.trained_ckpt: TrainedModel | None = None
+        self.ckpts: dict[str, TrainedModel] = {}
 
     def contains(self, config: dict[str, Any]) -> bool:
         """Whether ``db`` has an entry whose non-result keys are exactly ``config``."""
-        for db_info in self.entries:
-            db_config = {k: v for k, v in db_info.items() if not k.startswith("results_")}
+        for db_entry in self.entries:
+            db_config = {k: v for k, v in db_entry.items() if not k.startswith("results_")}
             if db_config == config:
                 return True
         return False
 
-    def set_checkpoint(self, ckpt: TrainedModel):
-        self.trained_ckpt = dataclasses.replace(ckpt, model=None)
+    def set_checkpoint(self, gnn_info: dict[str, str | int], ckpt: TrainedModel):
+        gnn_info_hash = hash(tuple([(k, v) for k, v in gnn_info.items()]))
+        trained_ckpt = dataclasses.replace(ckpt, model=None)
+        self.ckpts[gnn_info_hash] = trained_ckpt
         self.save()
 
-    def is_trained(self):
-        return self.trained_ckpt is not None
+    def get_checkpoint(self, gnn_info: dict[str, str | int]) -> TrainedModel | None:
+        gnn_info_hash = hash(tuple([(k, v) for k, v in gnn_info.items()]))
+        return self.ckpts.get(gnn_info_hash)
 
     def add(self, config: dict[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
         entry = copy(config) | add_prefix(results, "results")
@@ -743,6 +747,7 @@ def run(
     db_path: str, 
     lammps_bin: str | None,
     save_on_error: bool,
+    rerun_md: bool,
 ) -> None:
     md_data = get_md_data(**MD_DATA_INFO)
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
@@ -756,14 +761,13 @@ def run(
         name = gnn_config.path_or_id
 
         trained: TrainedModel | None = None
-        if db.trained_ckpt is not None:
-            model = FrankenPotential.load(db.trained_ckpt.ckpt_path, map_location="cpu")
-            trained = TrainedModel(info=db.trained_ckpt.info, model=model, ckpt_path=db.trained_ckpt.ckpt_path)
+        if (ckpt_info := db.get_checkpoint(gnn_ckpt)) is not None:
+            model = FrankenPotential.load(ckpt_info.ckpt_path, map_location="cpu")
+            trained = TrainedModel(info=ckpt_info.info, model=model, ckpt_path=ckpt_info.ckpt_path)
 
-        #trained: TrainedModel | None = None  # trained lazily, once for all modes
         for mode in md_modes_for(gnn_ckpt, lammps_bin):
             config = make_config_key(gnn_ckpt, mode, commit, device, dtype)
-            if db.contains(config):
+            if db.contains(config) and not rerun_md:
                 print(f"Configuration for {name} (mode '{mode}') already exists in database; skipping.")
                 continue
 
@@ -771,7 +775,7 @@ def run(
                 seed_everything(TRAIN_OPTIONS["seed"])
                 log(f"starting training of {name}")
                 trained = train_eval_franken(gnn_config=gnn_config, **TRAIN_OPTIONS)
-                db.set_checkpoint(trained)
+                db.set_checkpoint(gnn_ckpt, trained)
 
             if mode == LAMMPS_MLIAP_MODE:
                 assert lammps_bin is not None
@@ -798,8 +802,9 @@ if __name__ == "__main__":
              "Defaults to $LAMMPS_BIN; if unset, the LAMMPS ML-IAP benchmark is skipped.",
     )
     parser.add_argument("--save-on-error", action="store_true")
+    parser.add_argument("--rerun-md", action="store_true")
     args = parser.parse_args()
     if args.lammps_bin is None:
         warnings.warn("No LAMMPS binary given: skipping the LAMMPS ML-IAP benchmark.")
     print(f"Starting run with DB path: {args.db_path}")
-    run(args.db_path, args.lammps_bin, save_on_error=args.save_on_error)
+    run(args.db_path, args.lammps_bin, save_on_error=args.save_on_error, rerun_md=args.rerun_md)
