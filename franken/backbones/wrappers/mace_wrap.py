@@ -349,6 +349,7 @@ class FrankenMACE(torch.nn.Module):
             nfeat += p.linear.irreps_out[0][0] * (2 * p.linear.irreps_out[0][1][0] + 1)
         return nfeat
 
+    @torch.jit.export
     def cutoff_radius(self) -> float:
         return self.r_max.item()
 
