@@ -110,6 +110,12 @@ jobs:
           micromamba activate ${{ env.ENV_NAME }}
           pytest -v --color=yes tests/
 
+      - name: Check cache
+        run: |
+          echo $FRANKEN_CACHE_DIR
+          ls $FRANKEN_CACHE_DIR
+          ls $FRANKEN_CACHE_DIR/gnn_checkpoints
+
   build:
     name: Bump version and build package with hatch
     needs: test  # This ensures 'publish' only runs if 'test' passes
