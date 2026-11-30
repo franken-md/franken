@@ -35,6 +35,7 @@ jobs:
       ENV_NAME: test_env
       PIP_CACHE_DIR: ~/.cache/pip
       ENV_PREFIX: ~/micromamba
+      FRANKEN_CACHE_DIR: ~/.cache/franken
 
     steps:
       - uses: actions/checkout@v7
@@ -93,6 +94,15 @@ jobs:
           
           echo "=== Installed Packages ==="
           micromamba list
+
+      - name: Setup franken cache
+        id: cache-franken
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.FRANKEN_CACHE_DIR }}
+          key: franken-v1
+          restore-keys: |
+            franken-
 
       - name: Run tests
         run: |
