@@ -41,13 +41,14 @@ class CacheDir:
                 logger.info(f"Initializing default cache directory at {default_cache}")
                 cache_dir = default_cache
             else:
+                env_cache_dir = os.path.expanduser(env_cache_dir)
                 logger.info(
                     f"Initializing cache directory from $FRANKEN_CACHE_DIR {env_cache_dir}"
                 )
                 cache_dir = env_cache_dir
         else:
             logger.info(f"Initializing custom cache directory {cache_dir}")
-        CacheDir.directory = Path(cache_dir)
+        CacheDir.directory = Path(cache_dir).expanduser()
 
         # Ensure the directory exists
         if not CacheDir.directory.exists():

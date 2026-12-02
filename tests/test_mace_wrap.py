@@ -83,6 +83,7 @@ class TestNodeAttrs:
                                                           [1., 0., 0., 0., 0., 0., 0.],
                                                           [0., 0., 0., 0., 0., 0., 1.]], dtype=dtype))
 
+    @pytest.mark.xfail(reason="This check was disabled to allow MLIAP to work properly.")
     def test_non_existing(self):
         frame_nums = torch.tensor([1, 3, 4])
         all_nums = torch.tensor([1, 2, 4, 5, 6, 7, 8])

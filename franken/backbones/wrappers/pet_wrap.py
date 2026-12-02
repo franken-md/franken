@@ -318,6 +318,7 @@ class PETModelWrapper(torch.nn.Module, MetatomicModelWrapper):
         dim += self.base_model.num_readout_layers * self.base_model.d_pet  # edges
         return dim
 
+    @torch.jit.export
     def cutoff_radius(self) -> float:
         return self.cutoff
 

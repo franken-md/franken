@@ -40,7 +40,7 @@ def download_file(
         if validate_file(filename, expected_size, expected_md5):
             return filename
 
-    response = requests.get(url, stream=True)
+    response = requests.get(url, headers={"User-Agent": "Franken/1.0"}, stream=True)
     response.raise_for_status()
     total_size = int(response.headers.get("content-length", 0))
     block_size = 8192
