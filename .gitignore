@@ -10,9 +10,16 @@ franken/datasets/water/*.zip
 # Random
 rsync.sh
 
+# MacOS
+**.DS_Store
+
+# IDE
+**.code-workspace
+
 # Docs
 docs/reference/franken-api/stubs
 docs/reference/stubs
+_build
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

@@ -109,7 +109,7 @@ verify_environment() {
 
 gen_pip_reqs() {
     TORCH_REQ_FILE=".github/torch_reqs.txt"
-    PYG_REQ_FILE=".github/pyg_reqs.txt"
+    # PYG_REQ_FILE=".github/pyg_reqs.txt"
     REQ_FILE=".github/reqs.txt"
     # PyTorch
     echo "--index-url https://download.pytorch.org/whl/cpu" >> $TORCH_REQ_FILE
@@ -117,15 +117,15 @@ gen_pip_reqs() {
     # Other requirements
     echo "mace-torch" >> $REQ_FILE
     echo "metatomic-torch" >> $REQ_FILE
-    echo "metatrain" >> $REQ_FILE
+    echo "metatrain>=2026.4.1" >> $REQ_FILE
     echo "torch-sim-atomistic" >> $REQ_FILE
     # Torch Geometric
-    echo "--find-links https://data.pyg.org/whl/torch-${PYTORCH_VERSION}.0+cpu.html" >> $PYG_REQ_FILE
-    echo "pyg_lib" >> $PYG_REQ_FILE
-    echo "torch_scatter" >> $PYG_REQ_FILE
-    echo "torch_sparse" >> $PYG_REQ_FILE
-    echo "torch_cluster" >> $PYG_REQ_FILE
-    echo "torch_spline_conv" >> $PYG_REQ_FILE
+    # echo "--find-links https://data.pyg.org/whl/torch-${PYTORCH_VERSION}.0+cpu.html" >> $PYG_REQ_FILE
+    # echo "pyg_lib" >> $PYG_REQ_FILE
+    # echo "torch_scatter" >> $PYG_REQ_FILE
+    # echo "torch_sparse" >> $PYG_REQ_FILE
+    # echo "torch_cluster" >> $PYG_REQ_FILE
+    # echo "torch_spline_conv" >> $PYG_REQ_FILE
 }
 
 run_pip_installs() {

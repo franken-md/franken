@@ -11,3 +11,4 @@
     franken.calculators.MaceInferenceWrapper
     franken.calculators.MetatomicInferenceWrapper
     franken.calculators.FrankenTorchSimModel
+    franken.calculators.LAMMPSMLIAPInferenceWrapper

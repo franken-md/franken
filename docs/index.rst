@@ -77,6 +77,7 @@ workflow.
    topics/interface_overview.md
    topics/interface_ase.md
    Tutorial: MD with ASE <notebooks/molecular_dynamics>
+   topics/interface_mliap.md
    topics/interface_mace_lammps.md
    topics/interface_metatomic.md
    topics/interface_torchsim.md
