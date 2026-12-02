@@ -2,6 +2,7 @@ import logging
 import os
 import argparse
 from typing import Optional
+import warnings
 from ase.data import chemical_symbols
 import torch
 from e3nn.util import jit
@@ -41,6 +42,11 @@ class MaceInferenceWrapper(torch.nn.Module):
             are re-using the LAMMPS interface developed by the MACE authors.
         """
         super().__init__()
+        warnings.deprecated(
+            "The MACE LAMMPS wrapper is deprecated and will be removed in a future release. "
+            "Please switch to the LAMMPS ML-IAP wrapper which has the same functionality "
+            "(passing the `--mliap` option to `franken.wrap_mace_lammps`)"
+        )
 
         self.model = franken_model
         self.model.gnn.franken_val()

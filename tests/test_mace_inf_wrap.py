@@ -99,7 +99,10 @@ def test_wrap_compile(rf_cfg, device, backbone):
 
         # Step 3: Run create_lammps_model
         unpatch_e3nn()  # needed in case some previous test ran the patching code
-        comp_model_path = mace_inf_wrap.init_wrapper(model_path=model_save_path, rf_weight_id=None)
+        with pytest.warns(DeprecationWarning):
+            comp_model_path = mace_inf_wrap.init_wrapper(
+                model_path=model_save_path, rf_weight_id=None
+            )
 
         # Step 4: Load saved model
         comp_model = torch.jit.load(comp_model_path, map_location="cpu").to(device=device)
@@ -182,12 +185,15 @@ def test_wrap_asemd(rf_cfg, device, backbone):
 
         # Step 3: Initialize MACE LAMMPS inference wrapper and re-load it
         unpatch_e3nn()  # needed in case some previous test ran the patching code
-        comp_model_path = mace_inf_wrap.init_wrapper(model_path=model_save_path, rf_weight_id=None)
+        with pytest.warns(DeprecationWarning):
+            comp_model_path = mace_inf_wrap.init_wrapper(
+                model_path=model_save_path, rf_weight_id=None
+            )
         comp_model = torch.jit.load(comp_model_path, map_location="cpu").to(device=device)
 
         # Step 4: run compiled model for the training dataset.
         #         we can't actually run MD because this only works with a LAMMPS calculator
-        #         the comp_data dictionary would be filled in with the LAMMPS-MACE C++ code.
+        #         the comp_data dictionary would be filled in by the LAMMPS-MACE C++ code.
         for dataset_el in dataset:
             assert isinstance(dataset_el, tuple)
             config = dataset_el[0].to(device=device)
