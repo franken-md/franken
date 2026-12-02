@@ -19,6 +19,7 @@ import argparse
 import dataclasses
 import datetime
 import json
+import hashlib
 import math
 import os
 import pathlib
@@ -60,6 +61,15 @@ from franken.data.base import Configuration
 from franken.datasets.registry import DATASET_REGISTRY
 from franken.rf.model import FrankenPotential
 from franken.utils.misc import is_cuda_out_of_memory
+
+
+warnings.filterwarnings("ignore", message="`torch.jit.load` is deprecated.")
+warnings.filterwarnings("ignore", message="`torch.jit.save` is deprecated.")
+warnings.filterwarnings("ignore", message="`torch.jit.script` is deprecated.")
+warnings.filterwarnings("ignore", message="`torch.jit.interface` is deprecated.")
+warnings.filterwarnings("ignore", message="the 'non_conservative_forces' output name is deprecated")
+warnings.filterwarnings("ignore", message="The TorchScript type system doesn't support instance-level annotations")
+
 
 
 # =============================================================================
@@ -164,6 +174,7 @@ def train_eval_franken(
     n_train_samples: int,
     n_rf: int,
     seed: int,
+    verbose: bool,
 ) -> TrainedModel:
     train_path = DATASET_REGISTRY.get_path(dset, "train", base_path=CacheDir.get())
     val_path = DATASET_REGISTRY.get_path(dset, "val", base_path=CacheDir.get())
@@ -193,7 +204,7 @@ def train_eval_franken(
         seed=seed,
         jac_chunk_size="auto",
         run_dir="./results",
-        console_logging_level="DEBUG",
+        console_logging_level="DEBUG" if verbose else "WARN",
         eval_splits=["val"],  # TODO: eval_splits doesn't work!
     )
 
@@ -325,13 +336,13 @@ def batched_throughput_torchsim(
             ts_info[f"ts_time_per_atom_{batch_size}"] = float(np.mean(times) / len(atoms) / batch_size)
         except Exception as e:
             log(f"TorchSim error at batch size {batch_size}:")
-            log(traceback.format_exc())
             ts_info[f"ts_time_per_atom_{batch_size}"] = np.nan
             if is_cuda_out_of_memory(e):
                 ts_info[f"ts_exception_{batch_size}"] = "OOM"
                 break
             else:
                 ts_info[f"ts_exception_{batch_size}"] = traceback.format_exc()
+                log(traceback.format_exc())
     return ts_info
 
 
@@ -389,7 +400,6 @@ def benchmark_torch(
 ) -> dict[str, Any]:
     name = gnn_config.path_or_id
     try:
-        log(f"compiling {name} with mode '{mode}'")
         model = compile_model(trained.model, mode)
     except Exception:
         log(f"failed to compile {name} with mode '{mode}'")
@@ -679,14 +689,17 @@ class ResultsDB:
         return False
 
     def set_checkpoint(self, gnn_info: dict[str, str | int], ckpt: TrainedModel):
-        gnn_info_hash = hash(tuple([(k, v) for k, v in gnn_info.items()]))
+        gnn_info_hash = self.hash_dict(gnn_info)
         trained_ckpt = dataclasses.replace(ckpt, model=None)
         self.ckpts[gnn_info_hash] = trained_ckpt
         self.save()
 
     def get_checkpoint(self, gnn_info: dict[str, str | int]) -> TrainedModel | None:
-        gnn_info_hash = hash(tuple([(k, v) for k, v in gnn_info.items()]))
+        gnn_info_hash = self.hash_dict(gnn_info)
         return self.ckpts.get(gnn_info_hash)
+    
+    def hash_dict(self, d: dict) -> int:
+        return hashlib.md5(json.dumps(d).encode('utf-8')).digest().hex()
 
     def add(self, config: dict[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
         entry = copy(config) | add_prefix(results, "results")
@@ -749,16 +762,20 @@ def run(
     save_on_error: bool,
     rerun_md: bool,
 ) -> None:
+    verbose = False
     md_data = get_md_data(**MD_DATA_INFO)
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     dtype = torch.float32
     repo = Repo(pathlib.Path(__file__).parent.resolve(), search_parent_directories=True)
     commit = repo.git.rev_parse("HEAD")
     db = ResultsDB.load(db_path)
+    log(f"Loaded DB from {db_path}")
+    log(f"DB contains {len(db.entries)} entries and {len(db.ckpts)} trained checkpoints")
 
     for gnn_ckpt in GNN_CKPTS:
         gnn_config = BackboneConfig.from_ckpt(gnn_ckpt)
         name = gnn_config.path_or_id
+        log(f"Starting running tests on GNN: {name}")
 
         trained: TrainedModel | None = None
         if (ckpt_info := db.get_checkpoint(gnn_ckpt)) is not None:
@@ -768,13 +785,13 @@ def run(
         for mode in md_modes_for(gnn_ckpt, lammps_bin):
             config = make_config_key(gnn_ckpt, mode, commit, device, dtype)
             if db.contains(config) and not rerun_md:
-                print(f"Configuration for {name} (mode '{mode}') already exists in database; skipping.")
+                log(f"Configuration for {name} (mode '{mode}') already exists in database; skipping.")
                 continue
 
             if trained is None:
                 seed_everything(TRAIN_OPTIONS["seed"])
                 log(f"starting training of {name}")
-                trained = train_eval_franken(gnn_config=gnn_config, **TRAIN_OPTIONS)
+                trained = train_eval_franken(gnn_config=gnn_config, verbose=verbose, **TRAIN_OPTIONS)
                 db.set_checkpoint(gnn_ckpt, trained)
 
             if mode == LAMMPS_MLIAP_MODE:
@@ -782,12 +799,18 @@ def run(
                 bench_info = benchmark_lammps_mliap(trained, md_data, gnn_config, device, lammps_bin)
             else:
                 bench_info = benchmark_torch(trained, mode, md_data, gnn_config, device, dtype=dtype)
+                
+            if "md_exception" in bench_info and bench_info["md_exception"]:
+                log(f"{name} {mode} error: ")
+                log(bench_info["md_exception"])
 
             if save_on_error or "md_exception" not in bench_info or (not bench_info["md_exception"]):
                 entry = db.add(config, bench_info | trained.info)
-                print(entry)
+                #print(entry)
+            else:
+                log("Skipped adding entry to results DB")
 
-            log("Finished experiments...")
+            log(f"Finished experiments for {name} - {mode}...")
             print()
 
 
