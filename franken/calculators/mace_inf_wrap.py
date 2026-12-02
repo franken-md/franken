@@ -25,11 +25,6 @@ except ImportError:
 logger = logging.getLogger("franken")
 
 
-@warnings.deprecated(
-    "The MACE LAMMPS wrapper is deprecated and will be removed in a future release. "
-    "Please switch to the LAMMPS ML-IAP wrapper which has the same functionality "
-    "(passing the `--mliap` option to `franken.wrap_mace_lammps`)"
-)
 @jit.compile_mode("script")
 class MaceInferenceWrapper(torch.nn.Module):
     def __init__(
@@ -48,7 +43,12 @@ class MaceInferenceWrapper(torch.nn.Module):
             are re-using the LAMMPS interface developed by the MACE authors.
         """
         super().__init__()
-
+        warnings.warn(
+            "The MACE LAMMPS wrapper is deprecated and will be removed in a future release. "
+            "Please switch to the LAMMPS ML-IAP wrapper which has the same functionality "
+            "(passing the `--mliap` option to `franken.wrap_mace_lammps`)",
+            DeprecationWarning,
+        )
         self.model = franken_model
         self.model.gnn.franken_val()
         # the following buffers are all required by the LAMMPS-MACE implementation
