@@ -8,6 +8,7 @@ import torch
 from e3nn.util import jit
 
 from franken.backbones.wrappers.base import AtomisticModelWrapper
+from franken.backbones.wrappers.mace_wrap import FrankenMACE
 import franken.data.base
 from franken.data.base import Configuration, LAMMPSMLIAPData
 from franken.rf.model import FrankenPotential
@@ -24,6 +25,11 @@ except ImportError:
 logger = logging.getLogger("franken")
 
 
+@warnings.deprecated(
+    "The MACE LAMMPS wrapper is deprecated and will be removed in a future release. "
+    "Please switch to the LAMMPS ML-IAP wrapper which has the same functionality "
+    "(passing the `--mliap` option to `franken.wrap_mace_lammps`)"
+)
 @jit.compile_mode("script")
 class MaceInferenceWrapper(torch.nn.Module):
     def __init__(
@@ -42,11 +48,6 @@ class MaceInferenceWrapper(torch.nn.Module):
             are re-using the LAMMPS interface developed by the MACE authors.
         """
         super().__init__()
-        warnings.deprecated(
-            "The MACE LAMMPS wrapper is deprecated and will be removed in a future release. "
-            "Please switch to the LAMMPS ML-IAP wrapper which has the same functionality "
-            "(passing the `--mliap` option to `franken.wrap_mace_lammps`)"
-        )
 
         self.model = franken_model
         self.model.gnn.franken_val()
@@ -131,8 +132,21 @@ class MaceInferenceWrapper(torch.nn.Module):
 
 class LAMMPSMLIAPInferenceWrapper(MLIAPUnified):
     def __init__(self, model: FrankenPotential):
+        """Wraps Franken MACE-based models for inference with LAMMPS ML-IAP.
+
+        This wrapper is meant to be exported for use with LAMMPS.
+
+        Args:
+            model (FrankenPotential): The base franken model used in this MD calculator
+
+        Note:
+            The backbone underlying the franken model must be a MACE model.
+        """
         super().__init__()
-        # TODO: Must assert that FrankenPotential is a MACE potential.
+        if not isinstance(model.gnn, FrankenMACE):
+            raise TypeError(
+                f"The LAMMPS ML-IAP interface is only supported for MACE models. Given a {type(model.gnn)} instead."
+            )
         self.model = model
         self.step = 0
         self.initialized = False
