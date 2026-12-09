@@ -214,7 +214,11 @@ class LAMMPSMLIAPInferenceWrapper(MLIAPUnified):
         ntotal = data.ntotal
         nghosts = ntotal - natoms
         npairs = data.npairs
-        species = torch.as_tensor(data.elems, dtype=torch.int64)
+        # LAMMPS passes 0-based indices into `element_types` (i.e. into
+        # model.gnn.atomic_numbers), not atomic numbers: map them back to Z.
+        elem_idx = torch.as_tensor(data.elems, dtype=torch.int64)
+        z_table = self.model.gnn.atomic_numbers.to(elem_idx.device)
+        species = z_table[elem_idx]
 
         if not self.initialized:
             self._initialize_device(data)
@@ -277,7 +281,9 @@ class LAMMPSMLIAPInferenceWrapper(MLIAPUnified):
 
     def _update_lammps_data(self, data, atom_energies, pair_forces, natoms):
         """Update LAMMPS data structures with computed energies and forces."""
-        pair_forces = pair_forces.contiguous().double()
+        # franken's EDGE_FORCES are -dE/dr_ij, while LAMMPS ML-IAP
+        # (update_pair_forces_gpu) expects +dE/dr_ij: flip the sign.
+        pair_forces = (-pair_forces).contiguous().double()
         eatoms = torch.as_tensor(data.eatoms)
         atom_energies_real = atom_energies[:natoms].detach()
         eatoms.copy_(atom_energies_real)

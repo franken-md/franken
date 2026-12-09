@@ -1,14 +1,10 @@
-"""Deploy the franken model as a calculator through different interfaces."""
+"""Deploy the franken model as a calculator through different interfaces.
+
+Only the ASE calculator is imported eagerly. The other wrappers depend on
+optional extras (mace, metatomic/metatrain, torch-sim) and must be imported
+from their own modules, e.g. ``franken.calculators.mace_inf_wrap``.
+"""
 
 from .ase_calc import FrankenCalculator
-from .mace_inf_wrap import MaceInferenceWrapper, LAMMPSMLIAPInferenceWrapper
-from .metatomic_inf_wrap import MetatomicInferenceWrapper
-from .torchsim_inf_wrap import FrankenTorchSimModel
 
-__all__ = (
-    "FrankenCalculator",
-    "MaceInferenceWrapper",
-    "LAMMPSMLIAPInferenceWrapper",
-    "MetatomicInferenceWrapper",
-    "FrankenTorchSimModel",
-)
+__all__ = ("FrankenCalculator",)

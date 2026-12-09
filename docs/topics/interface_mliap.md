@@ -16,7 +16,7 @@ The basic steps required to run a Franken model with this interface are:
     The compiled model will be saved in the same directory as the original model, with `-mliap_lammps` appended to the filename.
  2. Configure the ML-IAP pair style like this. More details available in the [documentation](https://docs.lammps.org/pair_mliap.html).
     ```
-    pair_style mliap unified <best_ckpt-lammps.pt> 0
+    pair_style mliap unified <best_ckpt-mliap_lammps.pt> 0
     ```
  3. Run LAMMPS. 
 

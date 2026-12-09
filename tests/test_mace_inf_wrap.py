@@ -261,3 +261,154 @@ def test_wrapped_md(get_model, get_dataset, rf_cfg, device, backbone):
     finally:
         if temp_dir is not None:
             cleanup_dir(temp_dir)
+
+
+class _FakeMLIAPData:
+    """Minimal stand-in for LAMMPS' ``MLIAPDataKokkos`` with no ghost atoms.
+
+    It follows the conventions of the real ML-IAP Python coupling (and of
+    MACE's ``mace/calculators/lammps_mliap_mace.py``):
+
+    * ``elems`` holds 0-based indices into the model's ``element_types``
+      (i.e. into ``model.gnn.atomic_numbers``), **not** atomic numbers;
+    * ``rij[k]`` is the vector of pair ``k``, oriented like the vectors the
+      wrapper feeds to the model (``edge_index = [pair_j, pair_i]``, so
+      ``rij = x[pair_i] - x[pair_j] + shift``);
+    * ``update_pair_forces_gpu(fij)`` expects ``fij = +dE/d rij`` (MACE
+      negates its edge forces "to match LAMMPS sign convention"). The atomic
+      forces then follow from the chain rule.
+    """
+
+    def __init__(self, config, element_types_z):
+        n = int(config.natoms.item())
+        z_to_idx = {int(z): i for i, z in enumerate(element_types_z.tolist())}
+        self.nlocal = n
+        self.ntotal = n
+        self.npairs = config.edge_index.shape[0]
+        self.elems = torch.tensor(
+            [z_to_idx[int(z)] for z in config.atomic_numbers.tolist()],
+            dtype=torch.int64,
+            device=config.atomic_numbers.device,
+        )
+        self.pair_j = config.edge_index[:, 0]
+        self.pair_i = config.edge_index[:, 1]
+        self.rij = config.edge_vectors
+        self.eatoms = torch.zeros(n, dtype=torch.float64, device=self.elems.device)
+        self.forces = torch.zeros(n, 3, dtype=torch.float64, device=self.elems.device)
+        self.energy = None
+
+    # ghost-feature exchange between layers: no ghosts here, so it is the identity
+    def forward_exchange(self, feats, out, vec_len):
+        out.copy_(feats)
+
+    def reverse_exchange(self, grad, gout, vec_len):
+        gout.copy_(grad)
+
+    def update_pair_forces_gpu(self, fij):
+        # rij = x_i - x_j and fij = dE/drij  =>  F_i = -fij, F_j = +fij
+        fij = torch.as_tensor(fij, dtype=torch.float64).to(self.forces.device)
+        self.forces.index_add_(0, self.pair_i.long(), -fij)
+        self.forces.index_add_(0, self.pair_j.long(), fij)
+
+
+class _FakeMLIAPDataKokkos(_FakeMLIAPData):
+    """Same, but looks like the KOKKOS coupling to the wrapper.
+
+    The wrapper runs the model on the device of ``data.elems`` only when the
+    data class comes from the KOKKOS coupling ("kokkos" in its module name),
+    and on CPU otherwise. Used for the cuda variant of the test.
+    """
+
+    __module__ = "tests.fake_mliap_kokkos"
+
+
+def _write_rattled_cuni(path, n_frames=3, seed=0):
+    """A few rattled fcc CuNi supercells: two species, non-zero forces."""
+    import numpy as np
+    from ase.build import bulk
+    from ase.calculators.singlepoint import SinglePointCalculator
+    from ase.io import write
+
+    rng = np.random.default_rng(seed)
+    frames = []
+    for _ in range(n_frames):
+        atoms = bulk("Cu", "fcc", a=3.6, cubic=True).repeat((2, 2, 2))
+        symbols = atoms.get_chemical_symbols()
+        for i in range(0, len(atoms), 3):
+            symbols[i] = "Ni"
+        atoms.set_chemical_symbols(symbols)
+        atoms.positions += rng.normal(scale=0.1, size=atoms.positions.shape)
+        atoms.calc = SinglePointCalculator(
+            atoms, energy=0.0, forces=np.zeros((len(atoms), 3))
+        )
+        frames.append(atoms)
+    write(path, frames, format="extxyz")
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_mliap_matches_franken_potential(device):
+    """Energies and forces through the ML-IAP wrapper must match FrankenPotential.
+
+    Unlike ``test_mliap_interface`` this passes element *indices* in ``elems``
+    (as LAMMPS does), uses a system with two species and non-zero forces, and
+    checks the values instead of only checking that the call succeeds.
+    """
+    temp_dir = None
+    try:
+        temp_dir = create_temp_dir()
+        data_path = os.path.join(temp_dir, "cuni.xyz")
+        _write_rattled_cuni(data_path)
+        gnn_cfg = BackboneConfig.from_ckpt(dict(family="mace", path_or_id="mace_mp/small"))
+        dataset = FrankenAtomsDataset(data_path=data_path, split="train", gnn_config=gnn_cfg)
+
+        model = FrankenPotential(
+            gnn_config=gnn_cfg,
+            rf_config=GaussianRFConfig(num_random_features=128, length_scale=1.0),
+            scale_by_Z=True,
+            num_species=dataset.num_species,
+        ).to(device)
+        with torch.no_grad():
+            stats = Statistics()
+            for data, _ in dataset:
+                data = data.to(device=device)
+                stats.update(model.gnn.descriptors(data), atomic_numbers=data.atomic_numbers)
+            model.input_scaler.set_from_statistics(stats)
+        std = model.input_scaler.std  # guard against constant features
+        model.input_scaler.std = torch.where(std > 1e-6, std, torch.ones_like(std))
+        torch.manual_seed(0)
+        model.rf.weights = torch.randn_like(model.rf.weights)
+        model.energy_shift.set_from_atomic_energies(
+            {28: torch.tensor(-5.5), 29: torch.tensor(-3.7)}  # Ni, Cu
+        )
+        model_save_path = os.path.join(temp_dir, "model_checkpoint.pth")
+        model.save(model_save_path)
+
+        unpatch_e3nn()
+        mliap_model_path = mace_inf_wrap.init_wrapper(
+            model_path=model_save_path, rf_weight_id=None, mliap=True
+        )
+        mliap_model = torch.load(mliap_model_path, map_location=device, weights_only=False)
+        ref_model = FrankenPotential.load(model_save_path, map_location=device)
+
+        for data, _ in dataset:
+            # reference: energy and forces from positions
+            ref = ref_model(["energy", "forces"], data.to(device=device))
+            assert ref["forces"].abs().max() > 1e-2, "test system has ~zero forces"
+            # ML-IAP path: LAMMPS hands over pre-computed pair vectors
+            config: Configuration = data.to(device=device)
+            config.compute_edge_vectors(set_self=True)
+            fake_cls = _FakeMLIAPDataKokkos if str(device).startswith("cuda") else _FakeMLIAPData
+            fake = fake_cls(config, mliap_model.model.gnn.atomic_numbers)
+            mliap_model.compute_forces(fake)
+
+            torch.testing.assert_close(
+                torch.tensor(fake.energy, dtype=torch.float64),
+                ref["energy"].double().reshape(()).cpu(),
+                rtol=1e-6, atol=1e-4,
+            )
+            torch.testing.assert_close(
+                fake.forces, ref["forces"].double(), rtol=1e-4, atol=1e-4
+            )
+    finally:
+        if temp_dir is not None:
+            cleanup_dir(temp_dir)
