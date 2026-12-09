@@ -4,6 +4,10 @@
 | --- | --- | --- |
 | LAMMPS(+mace) | MACE | CLI: [`franken.wrap_mace_lammps`](../reference/franken-cli/franken.create_lammps_model.rst) |
 
+```{deprecated} 0.9
+This interface has been deprecated. Use the [LAMMPS ML-IAP wrapper](interface_mliap.md) instead.
+```
+
 If we have optimized a Franken model using a MACE backbone we can compile it for use with the [MACE](https://github.com/ACEsuit/lammps) fork of [LAMMPS](https://www.lammps.org/).
 
 The basic steps required to run a Franken model with MACE-LAMMPS are:

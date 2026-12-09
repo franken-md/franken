@@ -232,7 +232,8 @@ def is_cuda_out_of_memory(exception: BaseException) -> bool:
 # based on https://github.com/BlackHC/toma/blob/master/toma/torch_cuda_memory.py
 def garbage_collection_cuda() -> None:
     """Garbage collection Torch (CUDA) memory."""
-    gc.collect()
+    if not torch.compiler.is_compiling():
+        gc.collect()
     try:
         # This is the last thing that should cause an OOM error, but seemingly it can.
         torch.cuda.empty_cache()
