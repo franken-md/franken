@@ -11,7 +11,7 @@ description = "Franken fine-tuning scheme for ML potentials"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE.*"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "torch >= 2.5.0",
     "mace-torch >= 0.3.17, < 0.4",
@@ -27,7 +27,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
@@ -67,7 +66,7 @@ cueq-cu13 = [
     "cuequivariance >= 0.10, < 0.11",
     "cuequivariance-torch >= 0.10, < 0.11",
 ]
-"torch-sim" = ["torch-sim-atomistic"]
+"torch-sim" = ["torch-sim-atomistic >= 0.6"]
 metatomic = [
     "metatomic-torch", 
     "metatrain >= 2026.4",
@@ -139,11 +138,11 @@ conflicts = [
 
 [tool.black]
 line-length = 88
-target-version = ['py310', 'py312']
+target-version = ['py312']
 force-exclude = '^/((?!franken/))'
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py312"
 include = [
   "pyproject.toml",
   "franken/**/*.py",

@@ -24,7 +24,7 @@ A full documentation including several examples is available: [https://franken.r
 
 ## Install
 
-Python 3.11 or newer is required. The default installation includes the MACE
+Python 3.12 or newer is required. The default installation includes the MACE
 backbone, so it can run the training example below:
 
 ```bash

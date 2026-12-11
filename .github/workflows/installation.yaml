@@ -22,7 +22,7 @@ jobs:
         scenario: [default, combined-extras]
         include:
           - manager: pip
-            python: '3.11'
+            python: '3.12'
           - manager: uv
             python: '3.13'
     steps:

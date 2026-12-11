@@ -1,6 +1,6 @@
 (installation)=
 # Installation
-Franken requires Python 3.11 or newer. [MACE](https://github.com/acesuit/mace) support is included in the default
+Franken requires Python 3.12 or newer. [MACE](https://github.com/acesuit/mace) support is included in the default
 installation.
 ```{raw} html
 <button type="button" class="agent-onboarding__copy" data-agent-guide="../agent-setup.md" aria-live="polite">

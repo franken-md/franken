@@ -14,7 +14,7 @@ version being installed. Do not assume an unreleased checkout is already on PyPI
 ## 1. Inspect the environment and choose the smallest useful setup
 
 Check the operating system, available Python versions, project directory, and
-whether the user already has a virtual environment or uv project. Given the nature of this package, it is likely that the user is trying to install this package on an HPC system. So, try to explicitly identify whether this is the case, and gather additional context from the user, if needed. Franken requires Python 3.11 or newer; Python 3.13 is a suitable choice for a new project.
+whether the user already has a virtual environment or uv project. Given the nature of this package, it is likely that the user is trying to install this package on an HPC system. So, try to explicitly identify whether this is the case, and gather additional context from the user, if needed. Franken requires Python 3.12 or newer; Python 3.13 is a suitable choice for a new project.
 Inspect an existing `pyproject.toml`, `uv.lock`, or requirements file before
 changing its dependencies.
 

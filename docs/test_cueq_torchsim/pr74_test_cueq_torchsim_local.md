@@ -2,7 +2,7 @@
 
 ## 1. Environment Preparation and PyTorch Installation (CUDA 12.6)
 
-PR #74 on the `feature/mace-default-install` branch requires **Python >= 3.11** and **PyTorch >= 2.5.0**. It is recommended to start from a clean virtual environment (e.g., `conda` or `venv`/`uv`):
+PR #74 on the `feature/mace-default-install` branch requires **Python >= 3.12** and **PyTorch >= 2.5.0**. It is recommended to start from a clean virtual environment (e.g., `conda` or `venv`/`uv`):
 
 ```bash
 # Create and activate a clean environment with Python 3.12
