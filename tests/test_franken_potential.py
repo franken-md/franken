@@ -380,6 +380,29 @@ def test_gradient_shapes(num_linear_models, num_systems):
             assert v.shape == (num_linear_models, num_systems, 3, 3)
 
 
+@pytest.mark.parametrize("mode", ["torch.autograd", "torch.func"])
+@pytest.mark.parametrize("num_linear_models", [1, 8])
+def test_gradient_dtype_follows_positions(mode, num_linear_models):
+    """A float64 head on a float32 backbone must not change the dtype of
+    forces and stress between differentiation modes."""
+    num_atoms = 10
+    dtype = torch.float32
+    with mocked_gnn(device="cpu", dtype=dtype, feature_dim=32):
+        model = FrankenPotential(
+            gnn_config="test", # type: ignore
+            rf_config=RF_PARAMETRIZE[0],
+        )
+    weights = torch.randn(
+        (num_linear_models, model.rf.total_random_features), dtype=torch.float64
+    )
+    data = random_cfg(num_atoms, dtype, "cpu")
+    out = model._predict_efs(weights, data, ALL_TARGETS, mode=mode)
+    assert out[ENERGY_KEY].dtype == torch.float64
+    assert out[PER_ATOM_ENERGY_KEY].dtype == torch.float64
+    assert out[FORCES_KEY].dtype == dtype
+    assert out[STRESS_KEY].dtype == dtype
+
+
 @pytest.mark.parametrize("rf_cfg", RF_PARAMETRIZE)
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("multiweights", [True, False])

@@ -471,6 +471,7 @@ class FrankenPotential(torch.nn.Module):
         energies = natoms[None, :] * energies
         if per_atom:
             assert peratom_energy_fmap is not None
+            peratom_energy_fmap = peratom_energy_fmap.to(dtype=weights.dtype)
             # num_weights(M), tot_num_atoms(A)
             per_atom_energy = torch.matmul(peratom_energy_fmap, weights.T).T
             return energies.sum(1), [energies, per_atom_energy]
@@ -509,7 +510,7 @@ class FrankenPotential(torch.nn.Module):
             else:
                 return {franken.data.base.ENERGY_KEY: energy[0]}
         if mode == "torch.func":
-            return self._derivatives_fwdad(
+            out = self._derivatives_fwdad(
                 data,
                 fmaps_func=False,
                 weights=weights,
@@ -517,7 +518,7 @@ class FrankenPotential(torch.nn.Module):
                 per_atom=per_atom,
             )
         elif mode == "torch.autograd":
-            return self._derivatives_autograd(
+            out = self._derivatives_autograd(
                 data,
                 fmaps_func=False,
                 weights=weights,
@@ -526,6 +527,15 @@ class FrankenPotential(torch.nn.Module):
             )
         else:
             raise ValueError(f"Differentiation mode {mode} is invalid.")
+        # Return forces and stress in the dtype of the positions, whatever the
+        # differentiation mode. With a head whose dtype differs from the
+        # backbone's, forward AD yields the head's dtype while reverse AD
+        # yields the input's; simulators integrate forces in the input dtype.
+        out_dtype = data.atom_pos.dtype
+        for key in [franken.data.base.FORCES_KEY, franken.data.base.STRESS_KEY]:
+            if key in out:
+                out[key] = out[key].to(dtype=out_dtype)
+        return out
 
     def _get_jacobian_chunk_size(
         self, func, func_inputs, argnums: int | tuple[int, int] = 0
