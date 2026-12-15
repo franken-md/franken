@@ -26,5 +26,13 @@ stress = atoms.get_stress()
 For an end-to-end molecular dynamics workflow, see the
 {doc}`ASE molecular dynamics tutorial <../notebooks/molecular_dynamics>`.
 
-To accelerate MACE inference with native CUDA kernels and compare performance against e3nn, see the
-{doc}`Faster inference with cuEquivariance tutorial <../notebooks/cuequivariance_inference>`.
+## Enable cuEquivariance for MACE inference
+
+If you have cuEquivariance installed (see the [installation guide](intro_installation.md)),
+you can enable it for MACE inference on CUDA by passing `use_cueq=True`:
+
+```python
+atoms.calc = FrankenCalculator(
+    "path/to/best_ckpt.pt", device="cuda:0", use_cueq=True
+)
+```
