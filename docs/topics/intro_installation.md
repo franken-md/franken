@@ -84,6 +84,17 @@ incompatible PyTorch or e3nn version, use a separate environment. See the
 [Metatomic installation guide](https://docs.metatensor.org/metatomic/latest/installation.html)
 for its supported PyTorch versions.
 
+```{warning}
+**NVIDIA Warp and CUDA 12 drivers**
+
+The `torch-sim` extra installs [NVIDIA Warp](https://github.com/NVIDIA/warp)
+(`warp-lang`) as an indirect dependency. Recent `warp-lang` wheels on PyPI are
+built for CUDA 13 and require a matching NVIDIA driver. If Warp reports an
+insufficient CUDA driver version on a machine with a CUDA 12.x driver, install
+the `+cu12` build of the same `warp-lang` version from the
+[Warp GitHub releases](https://github.com/NVIDIA/warp/releases).
+```
+
 (choosing-a-pytorch-build)=
 ## Choosing a PyTorch build
 
@@ -229,12 +240,3 @@ case `use_cueq` overrides its backend. With the default `use_cueq=None`, the
 backend of the supplied model or checkpoint is preserved.
 
 The first evaluation can compile kernels, so benchmark after warmup. Smaller systems may be faster with `use_cueq=False`.
-
-### NVIDIA Warp and CUDA 12 drivers
-
-The `torch-sim` extra installs [NVIDIA Warp](https://github.com/NVIDIA/warp)
-(`warp-lang`) as an indirect dependency. Recent `warp-lang` wheels on PyPI are
-built for CUDA 13 and require a matching NVIDIA driver. If Warp reports an
-insufficient CUDA driver version on a machine with a CUDA 12.x driver, install
-the `+cu12` build of the same `warp-lang` version from the
-[Warp GitHub releases](https://github.com/NVIDIA/warp/releases).
