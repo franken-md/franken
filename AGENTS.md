@@ -12,6 +12,33 @@ Franken requires Python 3.12 or newer and PyTorch 2.5 or newer.
 on Ubuntu. Use [pyproject.toml](pyproject.toml) for current dependencies, extras,
 entry points, and tool configuration.
 
+## From training to inference
+
+`franken.autotune` builds a [FrankenPotential](franken/rf/model.py) from a
+pretrained backbone and fits a random-feature head on the backbone's atomic
+descriptors. The trainer saves the selected fit as `best_ckpt.pt`. This
+checkpoint contains the fitted head, feature scaling, atomic energy shifts,
+and the backbone configuration. It references the original backbone by registry
+ID or path, so keep that backbone available when loading or exporting the model.
+
+Use `FrankenPotential.load(...)` for direct Python inference. The same trained
+checkpoint can also be loaded or exported for each compatible interface below.
+Inference wrappers in [`franken/calculators/`](franken/calculators/)
+adapt the simulator's structures and neighbor lists to Franken's
+[`Configuration`](franken/data/base.py) and translate predictions into the
+interface's expected outputs. The shared prediction logic lives in
+`FrankenPotential`.
+
+| Interface | How it uses the checkpoint |
+| --- | --- |
+| [ASE](docs/topics/interface_ase.md) | `FrankenCalculator` attaches to `ase.Atoms` and accepts a checkpoint path or a loaded model. |
+| [TorchSim](docs/topics/interface_torchsim.md) | `FrankenTorchSimModel` accepts a checkpoint path or a loaded model and evaluates batched simulation states. |
+| [Metatomic](docs/topics/interface_metatomic.md) | `franken.wrap_metatomic` exports a MACE or PET/UPET checkpoint as `*-metatomic.pt` for compatible ASE and LAMMPS clients. |
+| [MACE-LAMMPS](docs/topics/interface_mace_lammps.md) | `franken.wrap_mace_lammps` exports `*-lammps.pt` for the MACE fork of LAMMPS. The documented workflow uses a MACE backbone. |
+
+See the [interfaces overview](docs/topics/interface_overview.md) for deployment
+requirements and links to the individual guides.
+
 ## Installation and development setup
 
 - For user installations, follow the [agent setup guide](docs/agent-setup.md).
