@@ -200,6 +200,23 @@ The explicit index applies only to PyTorch; other packages come from PyPI.
 Keep this configuration when adding extras later. See
 https://docs.astral.sh/uv/guides/integration/pytorch/ for the upstream explanation.
 
+### TorchSim and NVIDIA Warp on CUDA 12 drivers
+
+The `torch-sim` extra pulls in NVIDIA Warp (`warp-lang`). Recent PyPI wheels
+use CUDA 13 and can report an insufficient CUDA driver version on a GPU node
+whose driver supports up to CUDA 12, even when PyTorch can use the GPU.
+For that target, check the resolved Warp version with `python -m pip show warp-lang`
+or `uv pip show warp-lang`. If the selected wheel uses CUDA 13, install the
+`+cu12` wheel for the same Warp version and target platform from the
+[NVIDIA Warp GitHub releases](https://github.com/NVIDIA/warp/releases). If that
+release has no matching wheel, select a release that provides one and satisfies
+TorchSim's dependency constraints.
+
+Pass the wheel URL or downloaded wheel path to `python -m pip install` or
+`uv add`. In a uv project, `uv add` records the wheel source for future syncs.
+For an offline GPU node, stage the wheel and install it on the networked node
+or include it in the local wheelhouse.
+
 ### Compute nodes without internet access
 
 After identifying the target GPU and driver, use a networked node permitted by
@@ -223,6 +240,13 @@ environment on the networked node. In a uv project, use
   matches the selected CUDA family. For a CUDA setup, run a small PyTorch GPU
   operation on the target node and, if installed, a small CuPy GPU operation
   such as `cupy.arange(4).sum().item()`. Use a GPU allocation on a cluster.
+- When TorchSim is installed for GPU use, initialize Warp and allocate a small
+  array on the target GPU. Use `uv run python` in a uv project.
+
+  ```bash
+  python -c 'import warp as wp; wp.init(); print(wp.zeros(1, device="cuda:0").numpy())'
+  ```
+
 - Select one CUDA family for both CuPy and cuEquivariance extras. Install only
   one CuPy distribution: `cupy-cuda12x` and `cupy-cuda13x` provide the same module.
   Franken's `cupy-cu12` and `cupy-cu13` extras install the corresponding binary
