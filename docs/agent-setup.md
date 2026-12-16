@@ -22,10 +22,12 @@ changing dependencies. Franken requires Python 3.12 or newer. Python 3.13 is a
 suitable choice for a new environment.
 
 - Honor the user's choice of environment or package manager, including an
-  existing uv project. Otherwise check `command -v conda` and prefer Conda when
-  available. If Conda is available as a cluster module, load it according to
-  the site's instructions. Use an isolated `.venv` with pip as the fallback.
-  Leave the system Python and GPU drivers alone.
+  existing uv project. Otherwise check for both `conda` and `mamba` with
+  `command -v conda` and `command -v mamba`. On a cluster, also check whether
+  either is available as a module and follow the site's loading instructions.
+  Prefer Mamba if available, use conda otherwise, and fall
+  back to an isolated `.venv` with pip if neither is available. Leave the system
+  Python and GPU drivers alone.
 - Look for HPC indicators such as a login node, scheduler commands or job
   variables, and environment modules. On HPC, ask the user to confirm the path
   before creating a new environment. Choose a filesystem accessible from the
@@ -47,7 +49,7 @@ Windows. Activate the selected environment before using `python` or
 
 ## 2. Prepare the environment
 
-### Conda
+### Conda or Mamba
 
 For a new local environment using Conda, run:
 
@@ -57,8 +59,9 @@ conda activate franken
 ```
 
 On HPC, use `conda create --prefix /confirmed/path python=3.13 pip` and
-`conda activate /confirmed/path` with the path the user approved. After
-activation, use the pip recipes in section 4.
+`conda activate /confirmed/path` with the path the user approved. If using
+Mamba, substitute `mamba create` and `mamba activate` in these commands.
+After activation, use the pip recipes in section 4.
 
 ### venv and pip
 
@@ -132,7 +135,7 @@ Include the matching CuPy extra in the CUDA recipes unless the user opts out.
 Add `cueq-cu12` or `cueq-cu13` only if the user requested cuEquivariance for
 MACE inference and the target GPU supports it.
 
-### Conda or venv with pip
+### Conda, Mamba, or venv with pip
 
 CPU-only:
 
