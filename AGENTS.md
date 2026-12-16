@@ -94,9 +94,17 @@ the version from [franken/__init__.py](franken/__init__.py).
    local wheel and source distribution when checking package contents.
 2. For an authorized release, make sure the head commit pushed to `main`
    contains `[release]` in its message. With a squash merge, check the final
-   commit message. Put `[Major]` or `[Minor]` on the first line for that bump.
-   The default is a patch bump. Example subjects are `[release] Release patch`
-   and `[release] [Minor] Release next minor version`.
+   commit message. Use these markers in the commit subject.
+
+   | Markers | Version change |
+   | --- | --- |
+   | `[release]` | Patch bump |
+   | `[release] [Minor]` | Minor bump |
+   | `[release] [Major]` | Major bump |
+   | `[release] [Minor] [RC]` | Start the next minor release at `rc1` from a stable version |
+   | `[release] [RC]` | Advance the current release candidate |
+   | `[release] [Final]` | Promote the current release candidate to its stable version |
+
 3. After the test matrix passes, the build job bumps `franken/__init__.py`,
    pushes the version commit and a tag such as `0.9.0`, then runs
    `hatch build` and uploads the `dist-files` artifact. The publish job uses the
