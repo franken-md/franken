@@ -1,50 +1,73 @@
 # Install Franken with a coding agent
 
-You are helping the user install Franken (version 0.9 and later) and verify that it can train a small
-model. Carry out the setup in their workspace. Ask the user what whether he/she wants to add support for [PET/UPET](https://lab-cosmo.github.io/upet/) backbones, or the default MACE is sufficient. Then ask them whether they want to support fast-inference with cuEquivariance, which is especially useful for systems with many atoms (more than 1000), and whether they want to support also inference throuh [Metatomic](https://docs.metatensor.org/) or [TorchSim](https://torchsim.github.io/torch-sim/). These informations will be useful to understand which extras should be included with the installation.
-
-Do not just return installation commands: run the
-appropriate commands, inspect the results, and report what works.
+You are helping the user install Franken (version 0.9 and later) and verify that
+it can train a small model. Run the setup commands, inspect the results, and
+report what works. Default to MACE and ask whether the user also needs
+[PET/UPET](https://lab-cosmo.github.io/upet/) backbones,
+[Metatomic](https://docs.metatensor.org/) or
+[TorchSim](https://torchsim.github.io/torch-sim/) inference, or optional
+cuEquivariance acceleration. Franken supports cuEquivariance only for MACE
+inference, where it can help with large systems.
 
 This guide accompanies the human installation page at
 `topics/intro_installation.html`, relative to this guide's URL. For a checkout,
 its `pyproject.toml` and `.github/workflows/installation.yaml` describe the
 version being installed. Do not assume an unreleased checkout is already on PyPI.
 
-## 1. Inspect the environment and choose the smallest useful setup
+## 1. Inspect the environment and target hardware
 
-Check the operating system, available Python versions, project directory, and
-whether the user already has a virtual environment or uv project. Given the nature of this package, it is likely that the user is trying to install this package on an HPC system. So, try to explicitly identify whether this is the case, and gather additional context from the user, if needed. Franken requires Python 3.12 or newer; Python 3.13 is a suitable choice for a new project.
-Inspect an existing `pyproject.toml`, `uv.lock`, or requirements file before
-changing its dependencies.
+Check the operating system, available Python versions, and project directory.
+Inspect any existing `pyproject.toml`, `uv.lock`, or requirements file before
+changing dependencies. Franken requires Python 3.12 or newer. Python 3.13 is a
+suitable choice for a new environment.
 
-- Reuse the environment or package manager the user selected. Otherwise use an
-  isolated `.venv`; use uv for an existing uv project, or pip for a plain Python
-  environment. Do not install into the system Python.
-- Default to Franken with MACE. Add other backbones or tools only if asked by the user.
-- Keep an existing working PyTorch build when it satisfies the selected extras.
-  For a new CPU-only setup, the explicit CPU recipe below avoids downloading CUDA
-  libraries. For requested GPU use, inspect `nvidia-smi` and the driver before
-  choosing a CUDA build. Do not change drivers or interrupt existing GPU jobs.
-- On a cluster, follow its module and scheduler instructions. Run computation
-  inside an allocation, not on a login node. If no allocation is available,
-  finish the installation checks and report GPU execution as pending.
+- Honor the user's choice of environment or package manager, including an
+  existing uv project. Otherwise check `command -v conda` and prefer Conda when
+  available. If Conda is available as a cluster module, load it according to
+  the site's instructions. Use an isolated `.venv` with pip as the fallback.
+  Leave the system Python and GPU drivers alone.
+- Look for HPC indicators such as a login node, scheduler commands or job
+  variables, and environment modules. On HPC, ask the user to confirm the path
+  before creating a new environment. Choose a filesystem accessible from the
+  target compute nodes and account for site quotas and scratch retention.
+- Default to CUDA-enabled PyTorch and matching CuPy when the target has a
+  compatible NVIDIA GPU, unless the user requests CPU-only or opts out of CuPy.
+  Keep an existing PyTorch build if it meets the target and dependency
+  requirements. Use the explicit CPU recipe when the target is CPU-only.
+- On a cluster, `nvidia-smi` may be missing or show no GPUs on the login node.
+  If you cannot inspect the target GPU and driver and the setup is not explicitly
+  CPU-only, ask the user for access to a GPU compute node through the site
+  scheduler. Run `nvidia-smi` there before choosing a CUDA build. Keep the CUDA
+  choice and GPU verification pending if access is unavailable. Run training
+  and GPU checks inside the appropriate allocation.
 
 Examples below use POSIX shell paths. Adapt activation and executable paths for
 Windows. Activate the selected environment before using `python` or
 `franken.autotune`; in uv projects use `uv run python` and `uv run franken.autotune`.
 
-## 2. Install the base package
+## 2. Prepare the environment
 
-### pip
+### Conda
 
-For a new environment:
+For a new local environment using Conda, run:
 
 ```bash
-python -m venv .venv
+conda create -n franken python=3.13 pip
+conda activate franken
+```
+
+On HPC, use `conda create --prefix /confirmed/path python=3.13 pip` and
+`conda activate /confirmed/path` with the path the user approved. After
+activation, use the pip recipes in section 4.
+
+### venv and pip
+
+Use the selected Python executable to create the environment, for example:
+
+```bash
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install franken
 ```
 
 ### uv
@@ -54,14 +77,18 @@ For a new project:
 ```bash
 uv init --bare --python 3.13 my-franken-project
 cd my-franken-project
-uv add franken
 ```
 
-In an existing uv project, run only `uv add franken`. Make sure that you install franken version 0.9.0 or later. These instructions are not suited for older versions.
+For an existing environment or project, skip creation. Choose the extras and
+PyTorch build before installing Franken so the resolver uses the intended build
+from the start. Use Franken 0.9.0 or later.
 
-If the user asked to install a particular checkout, install that checkout with
-`python -m pip install /path/to/franken` or `uv add /path/to/franken` instead.
-Do not silently switch a release installation to an unrelated branch or fork.
+On HPC, adapt the venv creation and activation commands to the confirmed path.
+For uv, set `UV_PROJECT_ENVIRONMENT` for setup and later commands if the confirmed
+environment path differs from the project's `.venv`.
+
+If the user asked to install a particular checkout, use its local path in place
+of `franken` in the install command, for example `"/path/to/franken[cupy-cu12]"`.
 
 ## 3. Select only the extras the user needs
 
@@ -71,67 +98,67 @@ Use these requirement names with `python -m pip install` or `uv add`:
 |---|---|
 | `franken[metatomic]` | PET/UPET backbones through Metatomic and Metatrain |
 | `franken[torch-sim]` | TorchSim interface dependencies |
-| `franken[cueq-cu12]` | Optional cuEquivariance inference with CUDA 12 |
-| `franken[cueq-cu13]` | Optional cuEquivariance inference with CUDA 13 |
+| `franken[cueq-cu12]` | Optional cuEquivariance for MACE inference with CUDA 12 |
+| `franken[cueq-cu13]` | Optional cuEquivariance for MACE inference with CUDA 13 |
 | `franken[cupy-cu12]` | CuPy binary wheels and CUDA 12 components for the low-memory solver |
 | `franken[cupy-cu13]` | CuPy binary wheels and CUDA 13 components for the low-memory solver |
 
-Combine extras in one requirement when useful:
-
-```bash
-python -m pip install "franken[metatomic,torch-sim]"
-# Or in a uv project:
-uv add "franken[metatomic,torch-sim]"
-```
-
-Metatomic can require an older PyTorch than the newest release. Let the resolver
-choose a compatible version. If an existing uv project acquired an unnecessarily
-high lower bound from `uv add torch`, change that requirement to `torch>=2.5`
-when appropriate for the user's project:
-
-```bash
-uv add "torch>=2.5" "franken[metatomic]"
-```
+Combine the selected extras in the Franken requirement in section 4, for
+example `"franken[cupy-cu12,metatomic,torch-sim]"`. Metatomic can require an older
+PyTorch than the examples use. For pip, select a compatible version with the
+same build tag. For uv, `torch>=2.5` lets the resolver choose a compatible version
+from the configured index.
 
 Do not loosen a deliberately required version without understanding the other
 project dependencies. Use a separate environment when requirements conflict.
 MACE 0.3.17 requires e3nn 0.4.4. Do not override upstream dependency constraints,
 use `--no-deps` to conceal conflicts, or maintain a patched MACE/cuEquivariance.
 
-## 4. Choose an explicit CPU or CUDA build when needed
+## 4. Install Franken with the selected PyTorch build
 
 These recipes target Linux x86-64. For other platforms, consult the
-PyTorch installer at https://pytorch.org/get-started/locally/ rather than guessing
-wheel names. A CUDA wheel installation alone does not prove GPU execution works.
+[PyTorch installer](https://pytorch.org/get-started/locally/).
 
-### pip recipes
+Use the GPU model and NVIDIA driver version from `nvidia-smi` on the target
+machine to choose the build. Its `CUDA Version` field shows the latest CUDA
+version the driver supports. Check that the selected PyTorch wheel and CuPy
+runtime components support the driver and GPU architecture. Use `cupy-cu12`
+with a CUDA 12 PyTorch build or `cupy-cu13` with a CUDA 13 build. When reusing an
+existing PyTorch build, read its CUDA family from `torch.version.cuda`.
+See [NVIDIA's CUDA compatibility guide](https://docs.nvidia.com/deploy/cuda-compatibility/latest/)
+and the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html).
 
-CPU-only, with optional PET/TorchSim support (use just `franken` for MACE alone):
+Include the matching CuPy extra in the CUDA recipes unless the user opts out.
+Add `cueq-cu12` or `cueq-cu13` only if the user requested cuEquivariance for
+MACE inference and the target GPU supports it.
+
+### Conda or venv with pip
+
+CPU-only:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-    "franken[metatomic,torch-sim]"
+    "torch==2.14.1+cpu" franken
 ```
 
-CUDA 12.6 with optional cuEquivariance and binary CuPy:
+CUDA 12.6 with binary CuPy:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu126 \
-    "torch==2.14.1+cu126" "franken[cueq-cu12,cupy-cu12]"
+    "torch==2.14.1+cu126" "franken[cupy-cu12]"
 ```
 
 CUDA 13.0:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu130 \
-    "torch==2.14.1+cu130" "franken[cueq-cu13,cupy-cu13]"
+    "torch==2.14.1+cu130" "franken[cupy-cu13]"
 ```
 
-The explicit PyTorch build tags in these pip recipes prevent backtracking
-from silently choosing a different CUDA family. Different indexes publish
-different version sets. Verify availability and compatibility before substituting
-versions. Omit the CuPy extra if the user does not need low-memory solver acceleration;
-omit the cuEquivariance extra if native inference was not requested.
+Keep the explicit PyTorch build tag when adapting a pip recipe. Pip considers
+candidates from all configured indexes, so `--extra-index-url` alone can select
+a different build. Verify availability and compatibility before substituting
+versions. See the [pip install documentation](https://pip.pypa.io/en/stable/cli/pip_install/).
 
 ### uv recipes
 
@@ -151,39 +178,56 @@ torch = { index = "pytorch" }
 For CPU-only use:
 
 ```bash
-uv add "torch>=2.5" "franken[metatomic,torch-sim]"
+uv add "torch>=2.5" franken
 ```
 
 For CUDA 12.6, change the URL to `https://download.pytorch.org/whl/cu126` and run:
 
 ```bash
-uv add "torch>=2.5" "franken[cueq-cu12,cupy-cu12]"
+uv add "torch>=2.5" "franken[cupy-cu12]"
 ```
 
 For CUDA 13.0, use `https://download.pytorch.org/whl/cu130` and run:
 
 ```bash
-uv add "torch>=2.5" "franken[cueq-cu13,cupy-cu13]"
+uv add "torch>=2.5" "franken[cupy-cu13]"
 ```
 
 The explicit index applies only to PyTorch; other packages come from PyPI.
 Keep this configuration when adding extras later. See
 https://docs.astral.sh/uv/guides/integration/pytorch/ for the upstream explanation.
 
+### Compute nodes without internet access
+
+After identifying the target GPU and driver, use a networked node permitted by
+the site to install into the confirmed shared environment or stage compatible
+packages using the site's mirror, package cache, or a local wheelhouse. Match
+the compute node's platform and Python version and include dependencies for the
+selected PyTorch and CuPy builds. Activate the same environment in the compute
+allocation and run the checks there. For a uv project already synced on a
+networked node, use `uv run --offline --no-sync` for the checks.
+
+Also download the MACE checkpoint before going offline. Set `FRANKEN_CACHE_DIR`
+to a writable shared directory on both nodes and run
+`franken.backbones download --model_name mace_mp/small` from the installed
+environment on the networked node. In a uv project, use
+`uv run franken.backbones download --model_name mace_mp/small`.
+
 ### GPU-specific checks
 
 - Check `torch.__version__`, `torch.version.cuda`, and
   `torch.cuda.is_available()` in the selected environment. Confirm the build
-  matches the requested CUDA family. If GPU use was requested, verify a small
-  GPU operation inside an appropriate allocation before reporting GPU success.
+  matches the selected CUDA family. For a CUDA setup, run a small PyTorch GPU
+  operation on the target node and, if installed, a small CuPy GPU operation
+  such as `cupy.arange(4).sum().item()`. Use a GPU allocation on a cluster.
 - Select one CUDA family for both CuPy and cuEquivariance extras. Install only
   one CuPy distribution: `cupy-cuda12x` and `cupy-cuda13x` provide the same module.
   Franken's `cupy-cu12` and `cupy-cu13` extras install the corresponding binary
   distribution with `[ctk]`, which installs CUDA components
   as Python wheels, but still require a compatible NVIDIA driver.
-- cuEquivariance is **inference-only**. Training and training feature maps must
-  use e3nn. Select native inference explicitly on a compatible fitted checkpoint
-  with `FrankenCalculator(..., device="cuda", use_cueq=True)` or
+- cuEquivariance is available **only for MACE inference**. MACE training and
+  training feature maps use e3nn. Enable cuEquivariance on a compatible fitted
+  MACE checkpoint with `FrankenCalculator(..., device="cuda", use_cueq=True)` or
   `FrankenPotential.load(..., map_location="cuda", use_cueq=True)`. Check that the
   installed Franken version exposes this API before using it.
 - Native cuEquivariance 0.10 was tested on A100 with PyTorch 2.10/CUDA 12.6. The
