@@ -183,9 +183,9 @@ def _update_lammps_data(self, data, atom_energies, pair_forces, natoms):
 - **a system where both bugs matter:** a small model on `mace_mp/small` with random RF weights and non-zero atomic energies, run on three rattled fcc CuNi supercells (32 atoms, two species, forces of order 1 eV/Å);
 - **a stand-in for the LAMMPS data object** (`_FakeMLIAPData`) that follows the ML-IAP conventions:
   - `elems` = indices into `element_types`;
-  - `rij = x[pair_i] - x[pair_j] + shift`, the same orientation the wrapper feeds to the model;
+  - `rij` points from `pair_i` to the periodic image of `pair_j`, as in LAMMPS;
   - `forward_exchange` / `reverse_exchange` are the identity, since there are no ghosts;
-  - `update_pair_forces_gpu(fij)` assembles atom forces by the chain rule for `fij = +dE/drij`, i.e. `F[pair_i] -= fij`, `F[pair_j] += fij`.
+  - `update_pair_forces_gpu(fij)` assembles atom forces by the chain rule for `fij = +dE/drij`, adding `fij` to `F[pair_i]` and subtracting it from `F[pair_j]`.
 
 The test then compares `data.energy` and the assembled forces with `FrankenPotential.load(...)(["energy", "forces"], config)`.
 

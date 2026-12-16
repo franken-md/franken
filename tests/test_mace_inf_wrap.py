@@ -271,12 +271,10 @@ class _FakeMLIAPData:
 
     * ``elems`` holds 0-based indices into the model's ``element_types``
       (i.e. into ``model.gnn.atomic_numbers``), **not** atomic numbers;
-    * ``rij[k]`` is the vector of pair ``k``, oriented like the vectors the
-      wrapper feeds to the model (``edge_index = [pair_j, pair_i]``, so
-      ``rij = x[pair_i] - x[pair_j] + shift``);
-    * ``update_pair_forces_gpu(fij)`` expects ``fij = +dE/d rij`` (MACE
-      negates its edge forces "to match LAMMPS sign convention"). The atomic
-      forces then follow from the chain rule.
+    * ``rij[k]`` points from ``pair_i[k]`` to the periodic image of
+      ``pair_j[k]``;
+    * ``update_pair_forces_gpu(fij)`` expects ``fij = +dE/d rij`` and adds
+      ``fij`` to ``pair_i`` and subtracts it from ``pair_j``.
     """
 
     def __init__(self, config, element_types_z):
@@ -290,9 +288,11 @@ class _FakeMLIAPData:
             dtype=torch.int64,
             device=config.atomic_numbers.device,
         )
-        self.pair_j = config.edge_index[:, 0]
         self.pair_i = config.edge_index[:, 1]
-        self.rij = config.edge_vectors
+        self.pair_j = config.edge_index[:, 0]
+        # Configuration vectors point from sender to receiver. LAMMPS rij
+        # points from the receiver (pair_i) to the neighbor (pair_j).
+        self.rij = -config.edge_vectors
         self.eatoms = torch.zeros(n, dtype=torch.float64, device=self.elems.device)
         self.forces = torch.zeros(n, 3, dtype=torch.float64, device=self.elems.device)
         self.energy = None
@@ -305,10 +305,9 @@ class _FakeMLIAPData:
         gout.copy_(grad)
 
     def update_pair_forces_gpu(self, fij):
-        # rij = x_i - x_j and fij = dE/drij  =>  F_i = -fij, F_j = +fij
         fij = torch.as_tensor(fij, dtype=torch.float64).to(self.forces.device)
-        self.forces.index_add_(0, self.pair_i.long(), -fij)
-        self.forces.index_add_(0, self.pair_j.long(), fij)
+        self.forces.index_add_(0, self.pair_i.long(), fij)
+        self.forces.index_add_(0, self.pair_j.long(), -fij)
 
 
 class _FakeMLIAPDataKokkos(_FakeMLIAPData):
