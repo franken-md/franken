@@ -277,10 +277,11 @@ environment on the networked node. In a uv project, use
   MACE checkpoint with `FrankenCalculator(..., device="cuda", use_cueq=True)` or
   `FrankenPotential.load(..., map_location="cuda", use_cueq=True)`. Check that the
   installed Franken version exposes this API before using it.
-- Native cuEquivariance 0.10 was tested on A100 with PyTorch 2.10/CUDA 12.6. The
-  tested wheel has no Volta/V100 kernels. Do not enable it on V100. The first
-  inference call may compile kernels; small configurations may be faster with
-  e3nn. Do not promise every CUDA installation is accelerated.
+- Native cuEquivariance 0.10 was tested on A100 with PyTorch 2.10/CUDA 12.6.
+  cuEquivariance 0.10 wheels have no Volta/V100 kernels: on V100,
+  `use_cueq=True` raises a `RuntimeError`, so keep the default e3nn backend.
+  The first inference call may compile kernels; small configurations may be
+  faster with e3nn. Do not promise every CUDA installation is accelerated.
 
 ## 5. Verify a real installation, including a training run
 
