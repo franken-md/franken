@@ -70,7 +70,9 @@ jobs:
         run: |
           eval "$(${{ env.MAMBA_EXE }} shell hook -s bash)"
           micromamba activate ${{ env.ENV_NAME }}
-          python -m pip install .[develop,metatomic]
+          # Keep the PyTorch version provisioned by install_cache.sh.
+          TORCH_VERSION=$(python -c "import torch; print(torch.__version__)")
+          python -m pip install ".[develop,metatomic,torch-sim]" "torch==${TORCH_VERSION}"
 
       - name: Verify environment
         run: |
@@ -116,14 +118,44 @@ jobs:
       - name: Determine bump type
         id: bump
         run: |
-          COMMIT_MSG=`git log -1 --pretty=%B | head -n 1`
-          if [[ "$COMMIT_MSG" == *"[Major]"* ]]; then
-            echo "bump=major" >> $GITHUB_OUTPUT
-          elif [[ "$COMMIT_MSG" == *"[Minor]"* ]]; then
-            echo "bump=minor" >> $GITHUB_OUTPUT
+          COMMIT_MSG=$(git log -1 --pretty=%B | head -n 1)
+          CURRENT=$(hatch version)
+          fail() { echo "::error::$1"; exit 1; }
+          has() { [[ "$COMMIT_MSG" == *"$1"* ]]; }
+          if [[ "$CURRENT" == *rc* ]]; then IS_RC=true; else IS_RC=false; fi
+
+          if has "[Final]"; then
+            if has "[RC]" || has "[Major]" || has "[Minor]"; then
+              fail "[Final] cannot be combined with [RC], [Major] or [Minor]."
+            fi
+            if [ "$IS_RC" = false ]; then
+              fail "[Final] requires a release candidate, but the current version is $CURRENT."
+            fi
+            BUMP=release
+          elif has "[RC]"; then
+            if has "[Major]" || has "[Minor]"; then
+              if [ "$IS_RC" = true ]; then
+                fail "$CURRENT is already a release candidate: use [RC] or [Final]."
+              fi
+              # The repeated rc segment starts the candidate at rc1 instead of rc0.
+              if has "[Major]"; then BUMP=major,rc,rc; else BUMP=minor,rc,rc; fi
+            else
+              if [ "$IS_RC" = false ]; then
+                fail "[RC] alone advances a release candidate, but $CURRENT is stable: use [Minor] [RC] or [Major] [RC]."
+              fi
+              BUMP=rc
+            fi
           else
-            echo "bump=patch" >> $GITHUB_OUTPUT
+            if [ "$IS_RC" = true ]; then
+              fail "$CURRENT is a release candidate: use [RC] or [Final]."
+            fi
+            if has "[Major]"; then BUMP=major
+            elif has "[Minor]"; then BUMP=minor
+            else BUMP=patch
+            fi
           fi
+          echo "Bumping $CURRENT with: $BUMP"
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
       - name: bump version and tag repo
         run: |
           git config --global user.name 'autobump'

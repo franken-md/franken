@@ -2,9 +2,9 @@
 
 | **Software** | **Backbones** | **Usage** |
 | --- | --- | --- |
-| ASE, LAMMPS(+metatomic) | PET | CLI: [`franken.wrap_metatomic`](../reference/franken-cli/franken.create_lammps_model.rst) |
+| ASE, LAMMPS(+metatomic) | MACE, PET | CLI: [`franken.wrap_metatomic`](../reference/franken-cli/franken.create_lammps_model.rst) |
 
-The Metatomic export turns a Franken-PET checkpoint into a compiled model that can be used from ASE and the Metatomic LAMMPS interface.
+The Metatomic export turns a Franken checkpoint with a MACE or PET backbone into a compiled model that can be used from ASE and the Metatomic LAMMPS interface.
 
 ## Compile a Franken checkpoint
 

@@ -25,7 +25,7 @@ suitable choice for a new environment.
   existing uv project. Otherwise check for both `conda` and `mamba` with
   `command -v conda` and `command -v mamba`. On a cluster, also check whether
   either is available as a module and follow the site's loading instructions.
-  Prefer Mamba if available, use conda otherwise, and fall
+  Prefer `mamba` if available, use `conda` otherwise, and fall
   back to an isolated `.venv` with pip if neither is available. Leave the system
   Python and GPU drivers alone.
 - Look for HPC indicators such as a login node, scheduler commands or job
@@ -42,10 +42,25 @@ suitable choice for a new environment.
   scheduler. Run `nvidia-smi` there before choosing a CUDA build. Keep the CUDA
   choice and GPU verification pending if access is unavailable. Run training
   and GPU checks inside the appropriate allocation.
+- Unless the user asked for a particular checkout, check the released versions
+  in the `releases` field of https://pypi.org/pypi/franken/json (also listed at
+  https://pypi.org/project/franken/#history). If a pre-release such as
+  `0.9.0rc1` is newer than the latest stable release, ask the user whether to
+  install the pre-release or the latest stable release. pip and uv skip
+  pre-releases unless the requirement names one, so pin the chosen pre-release
+  explicitly, for example `"franken[cupy-cu12]==0.9.0rc1"`. This guide applies
+  to Franken 0.9 and later. If the latest stable release is older, tell the
+  user, and follow that version's documentation if they choose it.
 
 Examples below use POSIX shell paths. Adapt activation and executable paths for
 Windows. Activate the selected environment before using `python` or
 `franken.autotune`; in uv projects use `uv run python` and `uv run franken.autotune`.
+If each command runs in a new non-interactive shell, activation does not persist
+between commands, and `conda activate` or `mamba activate` can fail without
+shell initialization. In that case call the environment's executables by
+absolute path, such as `/path/to/env/bin/python`, or use
+`conda run -p /path/to/env`. Do not run `conda init` or edit the user's shell
+startup files only to make activation work.
 
 ## 2. Prepare the environment
 
@@ -84,7 +99,9 @@ cd my-franken-project
 
 For an existing environment or project, skip creation. Choose the extras and
 PyTorch build before installing Franken so the resolver uses the intended build
-from the start. Use Franken 0.9.0 or later.
+from the start.
+
+### All environments
 
 On HPC, adapt the venv creation and activation commands to the confirmed path.
 For uv, set `UV_PROJECT_ENVIRONMENT` for setup and later commands if the confirmed
@@ -107,10 +124,11 @@ Use these requirement names with `python -m pip install` or `uv add`:
 | `franken[cupy-cu13]` | CuPy binary wheels and CUDA 13 components for the low-memory solver |
 
 Combine the selected extras in the Franken requirement in section 4, for
-example `"franken[cupy-cu12,metatomic,torch-sim]"`. Metatomic can require an older
-PyTorch than the examples use. For pip, select a compatible version with the
-same build tag. For uv, `torch>=2.5` lets the resolver choose a compatible version
-from the configured index.
+example `"franken[cupy-cu12,metatomic,torch-sim]"`. `metatomic-torch` declares
+an upper bound on PyTorch. If the resolver reports a conflict with the pinned
+version, choose a compatible version with the same build tag for pip. For uv,
+`torch>=2.5` lets the resolver choose a compatible version from the configured
+index.
 
 Do not loosen a deliberately required version without understanding the other
 project dependencies. Use a separate environment when requirements conflict.
@@ -128,6 +146,8 @@ version the driver supports. Check that the selected PyTorch wheel and CuPy
 runtime components support the driver and GPU architecture. Use `cupy-cu12`
 with a CUDA 12 PyTorch build or `cupy-cu13` with a CUDA 13 build. When reusing an
 existing PyTorch build, read its CUDA family from `torch.version.cuda`.
+The CUDA 12.6 build still covers older GPUs such as V100 but has no kernels for
+Blackwell GPUs; use the CUDA 13.0 build for Blackwell.
 See [NVIDIA's CUDA compatibility guide](https://docs.nvidia.com/deploy/cuda-compatibility/latest/)
 and the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html).
 
@@ -285,10 +305,10 @@ checkpoint was produced, and removes its temporary output:
 import os
 from pathlib import Path
 import subprocess
-import sys
+import sysconfig
 import tempfile
 
-cli = Path(sys.executable).with_name(
+cli = Path(sysconfig.get_path("scripts")) / (
     "franken.autotune.exe" if os.name == "nt" else "franken.autotune"
 )
 with tempfile.TemporaryDirectory(prefix="franken-install-check-") as directory:

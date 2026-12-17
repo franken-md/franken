@@ -115,15 +115,15 @@ jobs:
           - index: cpu
             extras: metatomic,torch-sim
             cuda: ''
-            torch: ''
-          - index: cu128
+            torch: torch==2.14.1+cpu
+          - index: cu126
             extras: cupy-cu12
             cuda: '12'
-            torch: torch==2.11.0+cu128
-          - index: cu128
+            torch: torch==2.14.1+cu126
+          - index: cu126
             extras: cueq-cu12,cupy-cu12
             cuda: '12'
-            torch: torch==2.11.0+cu128
+            torch: torch==2.14.1+cu126
           - index: cu130
             extras: cupy-cu13
             cuda: '13'

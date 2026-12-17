@@ -52,8 +52,9 @@ requirements and links to the individual guides.
   environment with [.github/install_cache.sh](.github/install_cache.sh) and
   installs the checkout with pip.
 - With uv, run `uv sync --locked --extra develop` and add `--extra metatomic` for
-  PET/Metatomic coverage. Refresh `uv.lock` with `uv lock` when intentionally
-  changing dependencies and verify it with `uv lock --check`.
+  PET/Metatomic coverage and `--extra torch-sim` for TorchSim coverage. Refresh
+  `uv.lock` with `uv lock` when intentionally changing dependencies and verify
+  it with `uv lock --check`.
 - Match `cupy-cu12` or `cupy-cu13` to the PyTorch CUDA family for the low-memory
   solver. The matching `cueq-cu12` and `cueq-cu13` extras support MACE inference
   only. MACE training uses e3nn. For GPU TorchSim on a CUDA 12 driver, check the
@@ -102,11 +103,16 @@ the version from [franken/__init__.py](franken/__init__.py).
    | `[release] [Minor]` | Minor bump |
    | `[release] [Major]` | Major bump |
    | `[release] [Minor] [RC]` | Start the next minor release at `rc1` from a stable version |
+   | `[release] [Major] [RC]` | Start the next major release at `rc1` from a stable version |
    | `[release] [RC]` | Advance the current release candidate |
    | `[release] [Final]` | Promote the current release candidate to its stable version |
 
+   The build job stops before bumping on an invalid combination. During a
+   release candidate it accepts only `[RC]` and `[Final]`. From a stable
+   version it rejects `[RC]` alone and `[Final]`.
+
 3. After the test matrix passes, the build job bumps `franken/__init__.py`,
-   pushes the version commit and a tag such as `0.9.0`, then runs
+   pushes the version commit and a tag such as `0.9.0` or `0.9.0rc1`, then runs
    `hatch build` and uploads the `dist-files` artifact. The publish job uses the
    `pypi` GitHub environment and [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/).
    Both jobs run from the qualifying push to `main`.
